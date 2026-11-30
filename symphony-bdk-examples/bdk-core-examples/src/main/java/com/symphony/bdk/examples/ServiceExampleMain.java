@@ -14,7 +14,7 @@ import com.symphony.bdk.gen.api.model.Signal;
 import com.symphony.bdk.gen.api.model.StreamAttributes;
 import com.symphony.bdk.gen.api.model.StreamFilter;
 import com.symphony.bdk.gen.api.model.StreamType;
-import com.symphony.bdk.gen.api.model.UserResponse;
+import com.symphony.bdk.gen.api.model.V5UserResponse;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,7 +33,7 @@ public class ServiceExampleMain {
         .enabledEntitlements(Collections.singletonList(UserFeature.canCreatePublicRoom));
 
     log.info("Get user by filter");
-    final List<UserResponse> userList = bdk.users().listAllUsers(filter).toList();
+    final List<V5UserResponse> userList = bdk.users().listAllUsers(filter).toList();
 
     log.info("Retrieve {} records", userList.size());
     log.info("First record: ");

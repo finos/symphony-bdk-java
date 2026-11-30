@@ -32,11 +32,11 @@ import com.symphony.bdk.gen.api.model.FollowersListResponse;
 import com.symphony.bdk.gen.api.model.FollowingListResponse;
 import com.symphony.bdk.gen.api.model.RoleDetail;
 import com.symphony.bdk.gen.api.model.StringId;
-import com.symphony.bdk.gen.api.model.UserArrayResponse;
+import com.symphony.bdk.gen.api.model.V5UserArrayResponse;
 import com.symphony.bdk.gen.api.model.UserDetail;
 import com.symphony.bdk.gen.api.model.UserFilter;
-import com.symphony.bdk.gen.api.model.UserLookupList;
-import com.symphony.bdk.gen.api.model.UserResponse;
+import com.symphony.bdk.gen.api.model.V5UserLookupList;
+import com.symphony.bdk.gen.api.model.V5UserResponse;
 import com.symphony.bdk.gen.api.model.UserSearchQuery;
 import com.symphony.bdk.gen.api.model.UserSearchResults;
 import com.symphony.bdk.gen.api.model.UserStatus;
@@ -218,7 +218,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
   }
 
   private List<UserV2> lookupUsersInBatches(String name, List<String> values,
-      Function<List<String>, SupplierWithApiException<UserLookupList>> lookup) {
+      Function<List<String>, SupplierWithApiException<V5UserLookupList>> lookup) {
     // the server only deduplicates (ignoring case, which matters for emails and usernames) within a call, so do it
     // upfront to avoid repeats across batches. Blank values are dropped, a batch made only of them would be rejected
     // with a 400. Values are stripped as /pod/v3/users did, /v5/users would report " a@b.com" as invalid
@@ -239,7 +239,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
     for (int i = 0; i < distinctValues.size(); i += LOOKUP_BATCH_SIZE) {
       List<String> batch = distinctValues.subList(i, Math.min(i + LOOKUP_BATCH_SIZE, distinctValues.size()));
       try {
-        UserLookupList userLookupList = executeAndRetryUsers(name, lookup.apply(batch));
+        V5UserLookupList userLookupList = executeAndRetryUsers(name, lookup.apply(batch));
         if (userLookupList != null && userLookupList.getErrors() != null && !userLookupList.getErrors().isEmpty()) {
           log.debug("{} could not resolve {} values", name, userLookupList.getErrors().size());
         }
@@ -272,7 +272,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
     return v2UserList.getUsers();
   }
 
-  private List<UserV2> getUsersOrEmpty(UserLookupList userLookupList) {
+  private List<UserV2> getUsersOrEmpty(V5UserLookupList userLookupList) {
     if (userLookupList == null || userLookupList.getUsers() == null) {
       return Collections.emptyList();
     }
@@ -508,15 +508,15 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    * are not returned, use {@link #getUserDetail(Long)} to get them for a given user.
    *
    * @param filter     criteria the returned users must match, all users are returned if null.
-   * @param lastUserId {@link UserArrayResponse#getLastUserId()} of the previous page, to get the next one. The first
+   * @param lastUserId {@link V5UserArrayResponse#getLastUserId()} of the previous page, to get the next one. The first
    *                   page is returned if null.
    * @param limit      maximum number of users to return, at least 1. Defaults to 50 if null. Values larger than 100,
    *                   the maximum accepted by the endpoint, are reduced to 100.
-   * @return the page of users, {@link UserArrayResponse#getHasNext()} telling whether there is a next one.
+   * @return the page of users, {@link V5UserArrayResponse#getHasNext()} telling whether there is a next one.
    * @throws IllegalArgumentException if limit is lower than 1.
    */
   @API(status = API.Status.EXPERIMENTAL)
-  public UserArrayResponse listUsers(@Nullable UserListFilter filter, @Nullable Long lastUserId,
+  public V5UserArrayResponse listUsers(@Nullable UserListFilter filter, @Nullable Long lastUserId,
       @Nullable Integer limit) {
     if (limit != null && limit < 1) {
       throw new IllegalArgumentException("limit must be a strict positive integer");
@@ -543,7 +543,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    * @see #listUsers(UserListFilter, Long, Integer)
    */
   @API(status = API.Status.EXPERIMENTAL)
-  public Stream<UserResponse> listAllUsers(@Nullable UserListFilter filter) {
+  public Stream<V5UserResponse> listAllUsers(@Nullable UserListFilter filter) {
     return listAllUsers(filter, new StreamPaginationAttribute(PaginatedService.DEFAULT_PAGINATION_CHUNK_SIZE,
         PaginatedService.DEFAULT_PAGINATION_TOTAL_SIZE));
   }
@@ -559,8 +559,8 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    * @see #listUsers(UserListFilter, Long, Integer)
    */
   @API(status = API.Status.EXPERIMENTAL)
-  public Stream<UserResponse> listAllUsers(@Nullable UserListFilter filter, StreamPaginationAttribute pagination) {
-    CursorBasedPaginatedApi<UserResponse> api = (after, limit) ->
+  public Stream<V5UserResponse> listAllUsers(@Nullable UserListFilter filter, StreamPaginationAttribute pagination) {
+    CursorBasedPaginatedApi<V5UserResponse> api = (after, limit) ->
         new UserArrayResponseAdapter(listUsers(filter, after == null ? null : Long.valueOf(after), limit));
     return new CursorBasedPaginatedService<>(api, pagination.getChunkSize(), pagination.getTotalSize()).stream();
   }
@@ -1080,11 +1080,11 @@ public class UserService implements OboUserService, OboService<OboUserService> {
     }
   }
 
-  private static class UserArrayResponseAdapter implements CursorPaginatedPayload<UserResponse> {
+  private static class UserArrayResponseAdapter implements CursorPaginatedPayload<V5UserResponse> {
 
-    private UserArrayResponse payload;
+    private V5UserArrayResponse payload;
 
-    public UserArrayResponseAdapter(UserArrayResponse payload) {
+    public UserArrayResponseAdapter(V5UserArrayResponse payload) {
       this.payload = payload;
     }
 
@@ -1097,7 +1097,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
     }
 
     @Override
-    public List<UserResponse> getData() {
+    public List<V5UserResponse> getData() {
       return payload.getUsers();
     }
   }

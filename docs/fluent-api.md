@@ -49,13 +49,16 @@ Once the `SymphonyBdk` instance is created, the bot is automatically authenticat
 for developers to use.
 
 ```java
+import com.symphony.bdk.core.service.user.model.UserListFilter;
+import com.symphony.bdk.gen.api.model.V5UserResponse;
+
 public class Example {
 
     public static void main(String[] args) {
         // Initialize the BDK entry point
         final SymphonyBdk bdk = new SymphonyBdk(loadFromClasspath("/config.yaml"));
         // Using users service, to list the first 100 active users of the pod
-        final List<UserResponse> users = bdk.users().listUsers(new UserListFilter().active(true), null, 100).getUsers();
+        final List<V5UserResponse> users = bdk.users().listUsers(new UserListFilter().active(true), null, 100).getUsers();
         // Using datafeed service
         bdk.datafeed().start();
     }

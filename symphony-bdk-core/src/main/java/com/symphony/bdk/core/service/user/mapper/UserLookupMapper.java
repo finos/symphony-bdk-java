@@ -1,6 +1,6 @@
 package com.symphony.bdk.core.service.user.mapper;
 
-import com.symphony.bdk.gen.api.model.UserLookup;
+import com.symphony.bdk.gen.api.model.V5UserLookup;
 import com.symphony.bdk.gen.api.model.UserV2;
 
 import org.apiguardian.api.API;
@@ -13,5 +13,5 @@ public interface UserLookupMapper {
 
   UserLookupMapper INSTANCE = Mappers.getMapper(UserLookupMapper.class);
 
-  UserV2 userLookupToUserV2(UserLookup userLookup);
+  UserV2 userLookupToUserV2(V5UserLookup userLookup);
 }

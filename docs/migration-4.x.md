@@ -323,11 +323,11 @@ larger total size to `listAllUsers(filter, pagination)` to retrieve more.
 Role and entitlement names are not validated: an unknown role or enabled entitlement matches no user, and an unknown
 disabled entitlement excludes none, instead of the call being rejected.
 
-Users are returned as a flat `UserResponse` rather than a `V2UserDetail`:
+Users are returned as a flat `V5UserResponse` rather than a `V2UserDetail`:
 
-- `userAttributes` fields are directly on `UserResponse`: `getUserAttributes().getUserName()` → `getUsername()`,
+- `userAttributes` fields are directly on `V5UserResponse`: `getUserAttributes().getUserName()` → `getUsername()`,
   `getCompanyName()` → `getCompany()`, `getDepartment()`, `getTitle()`, `getAccountType()`, etc.
-- `userSystemInfo` fields are directly on `UserResponse` too: `getId()` → `getUserId()`,
+- `userSystemInfo` fields are directly on `V5UserResponse` too: `getId()` → `getUserId()`,
   `getStatus()` → `getActive()`, `getCreatedDate()`, `getLastLoginDate()`, `getDeactivatedDate()`, `getSuspended()`,
   etc.
 - `getAvatars()` and `getEntitlements()` are filled, where the deprecated methods left `avatar` and `features` empty.

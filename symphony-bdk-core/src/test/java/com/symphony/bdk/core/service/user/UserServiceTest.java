@@ -38,11 +38,11 @@ import com.symphony.bdk.gen.api.model.FollowersListResponse;
 import com.symphony.bdk.gen.api.model.FollowingListResponse;
 import com.symphony.bdk.gen.api.model.RoleDetail;
 import com.symphony.bdk.gen.api.model.StringId;
-import com.symphony.bdk.gen.api.model.UserArrayResponse;
+import com.symphony.bdk.gen.api.model.V5UserArrayResponse;
 import com.symphony.bdk.gen.api.model.UserAttributes;
 import com.symphony.bdk.gen.api.model.UserDetail;
 import com.symphony.bdk.gen.api.model.UserFilter;
-import com.symphony.bdk.gen.api.model.UserResponse;
+import com.symphony.bdk.gen.api.model.V5UserResponse;
 import com.symphony.bdk.gen.api.model.UserSearchFilter;
 import com.symphony.bdk.gen.api.model.UserSearchQuery;
 import com.symphony.bdk.gen.api.model.UserStatus;
@@ -838,7 +838,7 @@ class UserServiceTest {
         .createdDateFrom(from)
         .createdDateTo(to);
 
-    UserArrayResponse response = this.service.listUsers(filter, 1000L, 10);
+    V5UserArrayResponse response = this.service.listUsers(filter, 1000L, 10);
 
     assertEquals(1, response.getUsers().size());
     assertEquals(1234L, response.getUsers().get(0).getUserId());
@@ -846,7 +846,7 @@ class UserServiceTest {
     assertEquals(Collections.singletonList("INDIVIDUAL"), response.getUsers().get(0).getRoles());
     assertEquals("Ti Bot", response.getUsers().get(0).getDisplayName());
     assertEquals("Symphony", response.getUsers().get(0).getCompany());
-    assertEquals(UserResponse.AccountTypeEnum.SYSTEM, response.getUsers().get(0).getAccountType());
+    assertEquals(V5UserResponse.AccountTypeEnum.SYSTEM, response.getUsers().get(0).getAccountType());
     assertEquals(Collections.singletonList("canCreatePublicRoom"), response.getUsers().get(0).getEntitlements());
     assertEquals(1700000001000L, response.getUsers().get(0).getLastLoginDate());
     assertEquals(1234L, response.getLastUserId());
@@ -893,7 +893,7 @@ class UserServiceTest {
   void listUsersWithoutFilterTest() throws ApiException {
     this.mockApiClient.onGet(LIST_USERS_V5, "{\"users\": [], \"hasNext\": false}");
 
-    UserArrayResponse response = this.service.listUsers(null, null, null);
+    V5UserArrayResponse response = this.service.listUsers(null, null, null);
 
     assertEquals(Collections.emptyList(), response.getUsers());
     verify(spiedSbeUsersApi).listUsers(eq("1234"), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
@@ -910,14 +910,14 @@ class UserServiceTest {
   @Test
   void listAllUsersPaginationTest() throws ApiException {
     whenListUsers(
-        new UserArrayResponse().users(Arrays.asList(new UserResponse().userId(1L), new UserResponse().userId(2L)))
+        new V5UserArrayResponse().users(Arrays.asList(new V5UserResponse().userId(1L), new V5UserResponse().userId(2L)))
             .lastUserId(2L).hasNext(true),
-        new UserArrayResponse().users(Collections.singletonList(new UserResponse().userId(3L)))
+        new V5UserArrayResponse().users(Collections.singletonList(new V5UserResponse().userId(3L)))
             .lastUserId(3L).hasNext(false));
     UserListFilter filter = new UserListFilter().active(true);
 
     List<Long> userIds = this.service.listAllUsers(filter, new StreamPaginationAttribute(2, 10))
-        .map(UserResponse::getUserId)
+        .map(V5UserResponse::getUserId)
         .collect(Collectors.toList());
 
     assertEquals(Arrays.asList(1L, 2L, 3L), userIds);
@@ -931,10 +931,10 @@ class UserServiceTest {
   @Test
   void listAllUsersStopsAtTotalSizeTest() throws ApiException {
     whenListUsers(
-        new UserArrayResponse().users(Arrays.asList(new UserResponse().userId(1L), new UserResponse().userId(2L)))
+        new V5UserArrayResponse().users(Arrays.asList(new V5UserResponse().userId(1L), new V5UserResponse().userId(2L)))
             .lastUserId(2L).hasNext(true));
 
-    List<UserResponse> users = this.service.listAllUsers(null, new StreamPaginationAttribute(2, 2))
+    List<V5UserResponse> users = this.service.listAllUsers(null, new StreamPaginationAttribute(2, 2))
         .collect(Collectors.toList());
 
     assertEquals(2, users.size());
@@ -945,7 +945,7 @@ class UserServiceTest {
   void listAllUsersCapsChunkSizeTest() throws ApiException {
     this.mockApiClient.onGet(LIST_USERS_V5, "{\"users\": [{\"userId\": 1234}], \"lastUserId\": 1234, \"hasNext\": false}");
 
-    List<UserResponse> users = this.service.listAllUsers(null, new StreamPaginationAttribute(500, 1000))
+    List<V5UserResponse> users = this.service.listAllUsers(null, new StreamPaginationAttribute(500, 1000))
         .collect(Collectors.toList());
 
     assertEquals(1, users.size());
@@ -1019,7 +1019,7 @@ class UserServiceTest {
     return values.stream().map(String::valueOf).collect(Collectors.toList());
   }
 
-  private void whenListUsers(UserArrayResponse page, UserArrayResponse... nextPages) throws ApiException {
+  private void whenListUsers(V5UserArrayResponse page, V5UserArrayResponse... nextPages) throws ApiException {
     doReturn(page, (Object[]) nextPages).when(spiedSbeUsersApi).listUsers(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
   }
 
