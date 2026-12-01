@@ -102,13 +102,25 @@ public class UserService implements OboUserService, OboService<OboUserService> {
 
   private final UserApi userApi;
   private final UsersApi usersApi;
-  private final SbeUsersApi sbeUsersApi;
+  private final @Nullable SbeUsersApi sbeUsersApi;
   private final AuditTrailApi auditTrailApi;
   private final AuthSession authSession;
   private final RetryWithRecoveryBuilder<?> retryBuilder;
 
+  /**
+   * Creates a {@link UserService} without a {@link SbeUsersApi}: the methods calling the /v5/users endpoints
+   * ({@link #listUsersByIds(List, Boolean)}, {@link #listUsersByEmails(List, Boolean)}, {@link #listUsers} and
+   * {@link #listAllUsers}) throw an {@link IllegalStateException}. Use
+   * {@link #UserService(UserApi, UsersApi, AuditTrailApi, SbeUsersApi, AuthSession, RetryWithRecoveryBuilder)} to
+   * enable them.
+   */
+  public UserService(UserApi userApi, UsersApi usersApi, AuditTrailApi auditTrailApi, AuthSession authSession,
+      RetryWithRecoveryBuilder<?> retryBuilder) {
+    this(userApi, usersApi, auditTrailApi, (SbeUsersApi) null, authSession, retryBuilder);
+  }
+
   public UserService(UserApi userApi, UsersApi usersApi, AuditTrailApi auditTrailApi,
-      SbeUsersApi sbeUsersApi, AuthSession authSession,
+      @Nullable SbeUsersApi sbeUsersApi, AuthSession authSession,
       RetryWithRecoveryBuilder<?> retryBuilder) {
     this.userApi = userApi;
     this.usersApi = usersApi;
@@ -119,8 +131,19 @@ public class UserService implements OboUserService, OboService<OboUserService> {
         .recoveryStrategy(ApiException::isUnauthorized, authSession::refresh);
   }
 
+  /**
+   * Creates a {@link UserService} without a {@link SbeUsersApi}: the methods calling the /v5/users endpoints
+   * ({@link #listUsersByIds(List, Boolean)}, {@link #listUsersByEmails(List, Boolean)}, {@link #listUsers} and
+   * {@link #listAllUsers}) throw an {@link IllegalStateException}. Use
+   * {@link #UserService(UserApi, UsersApi, AuditTrailApi, SbeUsersApi, RetryWithRecoveryBuilder)} to enable them.
+   */
   public UserService(UserApi userApi, UsersApi usersApi, AuditTrailApi auditTrailApi,
-      SbeUsersApi sbeUsersApi, RetryWithRecoveryBuilder<?> retryBuilder) {
+      RetryWithRecoveryBuilder<?> retryBuilder) {
+    this(userApi, usersApi, auditTrailApi, (SbeUsersApi) null, retryBuilder);
+  }
+
+  public UserService(UserApi userApi, UsersApi usersApi, AuditTrailApi auditTrailApi,
+      @Nullable SbeUsersApi sbeUsersApi, RetryWithRecoveryBuilder<?> retryBuilder) {
     this.userApi = userApi;
     this.usersApi = usersApi;
     this.sbeUsersApi = sbeUsersApi;
@@ -139,6 +162,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    */
   @Override
   public List<UserV2> listUsersByIds(List<Long> uidList, @Nullable Boolean active) {
+    SbeUsersApi api = requireSbeUsersApi();
     // the server reports uids lower than 1 as invalid, they cannot match any user
     List<String> uids = uidList.stream()
         .filter(uid -> uid != null && uid > 0)
@@ -146,7 +170,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
         .map(String::valueOf)
         .collect(Collectors.toList());
     return this.lookupUsersInBatches("searchUserByIds", uids,
-        batch -> () -> sbeUsersApi.lookupUsers(authSession.getSessionToken(), batch, null, null, active));
+        batch -> () -> api.lookupUsers(authSession.getSessionToken(), batch, null, null, active));
   }
 
   /**
@@ -167,7 +191,10 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    */
   @Override
   public List<UserV2> listUsersByIds(List<Long> uidList) {
-    return this.listUsersByIds(uidList, null);
+    String uids = uidList.stream().map(String::valueOf).collect(Collectors.joining(","));
+    V2UserList v2UserList = executeAndRetry("searchUserByIds",
+        () -> usersApi.v3UsersGet(uids, null, null, false, null, authSession.getSessionToken()));
+    return this.getUsersOrEmpty(v2UserList);
   }
 
   /**
@@ -175,8 +202,9 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    */
   @Override
   public List<UserV2> listUsersByEmails(List<String> emailList, @Nullable Boolean active) {
+    SbeUsersApi api = requireSbeUsersApi();
     return this.lookupUsersInBatches("searchUserByEmails", emailList,
-        batch -> () -> sbeUsersApi.lookupUsers(authSession.getSessionToken(), null, batch, null, active));
+        batch -> () -> api.lookupUsers(authSession.getSessionToken(), null, batch, null, active));
   }
 
   /**
@@ -197,7 +225,10 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    */
   @Override
   public List<UserV2> listUsersByEmails(List<String> emailList) {
-    return this.listUsersByEmails(emailList, null);
+    String emails = String.join(",", emailList);
+    V2UserList v2UserList = executeAndRetry("searchUserByEmails",
+        () -> usersApi.v3UsersGet( null, emails, null, false, null, authSession.getSessionToken()));
+    return this.getUsersOrEmpty(v2UserList);
   }
 
   /**
@@ -205,8 +236,10 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    */
   @Override
   public List<UserV2> listUsersByUsernames(List<String> usernameList, @Nullable Boolean active) {
-    return this.lookupUsersInBatches("searchUserByUsernames", usernameList,
-        batch -> () -> sbeUsersApi.lookupUsers(authSession.getSessionToken(), null, null, batch, active));
+    String usernames = String.join(",", usernameList);
+    V2UserList v2UserList = executeAndRetry("searchUserByUsernames",
+        () -> usersApi.v3UsersGet(null, null, usernames, true, active, authSession.getSessionToken()));
+    return this.getUsersOrEmpty(v2UserList);
   }
 
   /**
@@ -214,12 +247,15 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    */
   @Override
   public List<UserV2> listUsersByUsernames(List<String> usernameList) {
-    return this.listUsersByUsernames(usernameList, null);
+    String usernames = String.join(",", usernameList);
+    V2UserList v2UserList = executeAndRetry("searchUserByUsernames",
+        () -> usersApi.v3UsersGet( null, null, usernames, true, null, authSession.getSessionToken()));
+    return this.getUsersOrEmpty(v2UserList);
   }
 
   private List<UserV2> lookupUsersInBatches(String name, List<String> values,
       Function<List<String>, SupplierWithApiException<V5UserLookupList>> lookup) {
-    // the server only deduplicates (ignoring case, which matters for emails and usernames) within a call, so do it
+    // the server only deduplicates (ignoring case, which matters for emails) within a call, so do it
     // upfront to avoid repeats across batches. Blank values are dropped, a batch made only of them would be rejected
     // with a 400. Values are stripped as /pod/v3/users did, /v5/users would report " a@b.com" as invalid
     Set<String> seen = new HashSet<>();
@@ -246,8 +282,8 @@ public class UserService implements OboUserService, OboService<OboUserService> {
         users.addAll(this.getUsersOrEmpty(userLookupList));
         anyBatchAccepted = true;
       } catch (ApiRuntimeException e) {
-        // a batch with no valid value is rejected with a 400, which only happens with malformed emails as uids and
-        // usernames are already filtered: skip it so the other batches' users are kept, but raise it if no batch is
+        // a batch with no valid value is rejected with a 400, which only happens with malformed emails as uids are
+        // already filtered: skip it so the other batches' users are kept, but raise it if no batch is
         // accepted, as it may also be a malformed request
         if (e.getCode() != HttpURLConnection.HTTP_BAD_REQUEST) {
           throw e;
@@ -514,10 +550,11 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    *                   the maximum accepted by the endpoint, are reduced to 100.
    * @return the page of users, {@link V5UserArrayResponse#getHasNext()} telling whether there is a next one.
    * @throws IllegalArgumentException if limit is lower than 1.
+   * @throws IllegalStateException if this service was created without a {@link SbeUsersApi}.
    */
-  @API(status = API.Status.EXPERIMENTAL)
   public V5UserArrayResponse listUsers(@Nullable UserListFilter filter, @Nullable Long lastUserId,
       @Nullable Integer limit) {
+    SbeUsersApi api = requireSbeUsersApi();
     if (limit != null && limit < 1) {
       throw new IllegalArgumentException("limit must be a strict positive integer");
     }
@@ -527,7 +564,7 @@ public class UserService implements OboUserService, OboService<OboUserService> {
         listFilter.getCreatedDateFrom() == null ? null : listFilter.getCreatedDateFrom().toEpochMilli();
     Long createdDateTo = listFilter.getCreatedDateTo() == null ? null : listFilter.getCreatedDateTo().toEpochMilli();
     return executeAndRetryUsers("listUsers",
-        () -> sbeUsersApi.listUsers(authSession.getSessionToken(), cappedLimit, lastUserId, listFilter.getRoles(),
+        () -> api.listUsers(authSession.getSessionToken(), cappedLimit, lastUserId, listFilter.getRoles(),
             listFilter.getUserId(), listFilter.getActive(), createdDateFrom, createdDateTo,
             listFilter.getEnabledEntitlements(), listFilter.getDisabledEntitlements()));
   }
@@ -540,9 +577,9 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    *
    * @param filter criteria the returned users must match, all users are returned if null.
    * @return a {@link Stream} of retrieved users
+   * @throws IllegalStateException if this service was created without a {@link SbeUsersApi}.
    * @see #listUsers(UserListFilter, Long, Integer)
    */
-  @API(status = API.Status.EXPERIMENTAL)
   public Stream<V5UserResponse> listAllUsers(@Nullable UserListFilter filter) {
     return listAllUsers(filter, new StreamPaginationAttribute(PaginatedService.DEFAULT_PAGINATION_CHUNK_SIZE,
         PaginatedService.DEFAULT_PAGINATION_TOTAL_SIZE));
@@ -556,10 +593,12 @@ public class UserService implements OboUserService, OboService<OboUserService> {
    * @param pagination The chunkSize and totalSize for pagination. Chunks larger than 100 are reduced to 100.
    * @return a {@link Stream} of retrieved users
    * @throws IllegalArgumentException if the chunk size is lower than 1.
+   * @throws IllegalStateException if this service was created without a {@link SbeUsersApi}.
    * @see #listUsers(UserListFilter, Long, Integer)
    */
-  @API(status = API.Status.EXPERIMENTAL)
   public Stream<V5UserResponse> listAllUsers(@Nullable UserListFilter filter, StreamPaginationAttribute pagination) {
+    // fail upfront rather than when the stream is consumed
+    requireSbeUsersApi();
     CursorBasedPaginatedApi<V5UserResponse> api = (after, limit) ->
         new UserArrayResponseAdapter(listUsers(filter, after == null ? null : Long.valueOf(after), limit));
     return new CursorBasedPaginatedService<>(api, pagination.getChunkSize(), pagination.getTotalSize()).stream();
@@ -1006,7 +1045,15 @@ public class UserService implements OboUserService, OboService<OboUserService> {
   }
 
   private <T> T executeAndRetryUsers(String name, SupplierWithApiException<T> supplier) {
-    return executeAndRetry(name, sbeUsersApi.getApiClient().getBasePath(), supplier);
+    return executeAndRetry(name, requireSbeUsersApi().getApiClient().getBasePath(), supplier);
+  }
+
+  private SbeUsersApi requireSbeUsersApi() {
+    if (sbeUsersApi == null) {
+      throw new IllegalStateException("This UserService was created without a SbeUsersApi, which the /v5/users "
+          + "endpoints require: use a constructor taking a SbeUsersApi built on ApiClientFactory#getUsersClient()");
+    }
+    return sbeUsersApi;
   }
 
   private <T> T executeAndRetry(String name, String address, SupplierWithApiException<T> supplier) {

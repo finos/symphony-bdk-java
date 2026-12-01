@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  */
 @Getter
 @ToString
-@API(status = API.Status.EXPERIMENTAL)
+@API(status = API.Status.STABLE)
 public class UserListFilter {
 
   private @Nullable Long userId;

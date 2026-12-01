@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -145,10 +146,68 @@ class UserServiceTest {
   @Test
   void listUsersByIdOboMode() throws IOException {
     String response = JsonHelper.readFromClasspath("/user/users.json");
-    this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
+    this.mockApiClient.onGet(SEARCH_USERS_V3, response);
 
     List<UserV2> users = this.service.obo(this.authSession).listUsersByIds(Collections.singletonList(1234L));
     assertEquals(users.size(), 1);
+  }
+
+  @Test
+  void listUsersByIdWithActiveOboMode() throws IOException {
+    String response = JsonHelper.readFromClasspath("/user/users.json");
+    this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
+
+    List<UserV2> users = this.service.obo(this.authSession).listUsersByIds(Collections.singletonList(1234L), null);
+    assertEquals(users.size(), 1);
+  }
+
+  @Test
+  void constructorsWithoutSbeUsersApiKeepV3Lookups() throws IOException, ApiException {
+    String response = JsonHelper.readFromClasspath("/user/users.json");
+    this.mockApiClient.onGet(SEARCH_USERS_V3, response);
+    UserService botService = new UserService(this.spiedUserApi, spiedUsersApi, this.spiedAuditTrailApi, authSession,
+        new RetryWithRecoveryBuilder());
+    UserService oboService = new UserService(this.spiedUserApi, spiedUsersApi, this.spiedAuditTrailApi,
+        new RetryWithRecoveryBuilder());
+
+    assertEquals(1, botService.listUsersByIds(Collections.singletonList(1234L)).size());
+    assertEquals(1, botService.listUsersByEmails(Collections.singletonList("tibot@symphony.com")).size());
+    assertEquals(1, botService.listUsersByUsernames(Collections.singletonList("tibot"), true).size());
+    assertEquals(1, oboService.obo(authSession).listUsersByIds(Collections.singletonList(1234L)).size());
+    verify(spiedUsersApi, times(2)).v3UsersGet(eq("1234"), isNull(), isNull(), eq(false), isNull(), eq("1234"));
+  }
+
+  @Test
+  void v5MethodsWithoutSbeUsersApiFail() {
+    UserService botService = new UserService(this.spiedUserApi, spiedUsersApi, this.spiedAuditTrailApi, authSession,
+        new RetryWithRecoveryBuilder());
+    OboUserService oboService = new UserService(this.spiedUserApi, spiedUsersApi, this.spiedAuditTrailApi,
+        new RetryWithRecoveryBuilder()).obo(authSession);
+
+    assertThrows(IllegalStateException.class,
+        () -> botService.listUsersByIds(Collections.singletonList(1234L), null));
+    assertThrows(IllegalStateException.class,
+        () -> botService.listUsersByEmails(Collections.singletonList("tibot@symphony.com"), null));
+    assertThrows(IllegalStateException.class, () -> botService.listUsers(null, null, null));
+    assertThrows(IllegalStateException.class, () -> botService.listAllUsers(null));
+    assertThrows(IllegalStateException.class,
+        () -> botService.listAllUsers(null, new StreamPaginationAttribute(10, 10)));
+    assertThrows(IllegalStateException.class,
+        () -> oboService.listUsersByIds(Collections.singletonList(1234L), null));
+    assertThrows(IllegalStateException.class,
+        () -> oboService.listUsersByEmails(Collections.singletonList("tibot@symphony.com"), null));
+  }
+
+  @Test
+  void oboUserServiceDefaultLookupsDelegateToLocalOverloads() {
+    OboUserService oboUserService = mock(OboUserService.class, CALLS_REAL_METHODS);
+    List<UserV2> users = Collections.singletonList(new UserV2().id(1234L));
+    doReturn(users).when(oboUserService).listUsersByIds(Collections.singletonList(1234L), false, true);
+    doReturn(users).when(oboUserService)
+        .listUsersByEmails(Collections.singletonList("tibot@symphony.com"), false, null);
+
+    assertEquals(users, oboUserService.listUsersByIds(Collections.singletonList(1234L), true));
+    assertEquals(users, oboUserService.listUsersByEmails(Collections.singletonList("tibot@symphony.com"), null));
   }
 
   @Test
@@ -583,7 +642,7 @@ class UserServiceTest {
   }
 
   @Test
-  void lookupUsersTest() throws IOException {
+  void lookupUsersTest() throws IOException, ApiException {
     String response = JsonHelper.readFromClasspath("/user/users.json");
     this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
 
@@ -599,6 +658,13 @@ class UserServiceTest {
 
     assertEquals(users2.size(), 1);
     assertEquals(users2.get(0).getUsername(), "tibot");
+    verify(spiedUsersApi, never()).v3UsersGet(any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void lookupUsersWithoutActiveCallsV3() throws IOException, ApiException {
+    String response = JsonHelper.readFromClasspath("/user/users.json");
+    this.mockApiClient.onGet(SEARCH_USERS_V3, response);
 
     List<UserV2> users3 = this.service.listUsersByUsernames(Collections.singletonList("tibot"), true);
 
@@ -619,6 +685,12 @@ class UserServiceTest {
 
     assertEquals(users6.size(), 1);
     assertEquals(users6.get(0).getId(), 1234L);
+
+    verify(spiedUsersApi).v3UsersGet(isNull(), isNull(), eq("tibot"), eq(true), eq(true), eq("1234"));
+    verify(spiedUsersApi).v3UsersGet(eq("1234"), isNull(), isNull(), eq(false), isNull(), eq("1234"));
+    verify(spiedUsersApi).v3UsersGet(isNull(), eq("tibot@symphony.com"), isNull(), eq(false), isNull(), eq("1234"));
+    verify(spiedUsersApi).v3UsersGet(isNull(), isNull(), eq("tibot"), eq(true), isNull(), eq("1234"));
+    verify(spiedSbeUsersApi, never()).lookupUsers(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -644,7 +716,7 @@ class UserServiceTest {
     List<String> emails = IntStream.rangeClosed(1, 101).mapToObj(i -> "user" + i + "@symphony.com")
         .collect(Collectors.toList());
 
-    List<UserV2> users = this.service.listUsersByEmails(emails);
+    List<UserV2> users = this.service.listUsersByEmails(emails, null);
 
     assertEquals(2, users.size());
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), eq(emails.subList(0, 100)), isNull(), isNull());
@@ -652,38 +724,22 @@ class UserServiceTest {
   }
 
   @Test
-  void listUsersByUsernamesInBatches() throws IOException, ApiException {
-    String response = JsonHelper.readFromClasspath("/user/users.json");
-    this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
-    List<String> usernames = IntStream.rangeClosed(1, 200).mapToObj(i -> "user" + i).collect(Collectors.toList());
-
-    List<UserV2> users = this.service.listUsersByUsernames(usernames);
-
-    assertEquals(2, users.size());
-    verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), isNull(), eq(usernames.subList(0, 100)), isNull());
-    verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), isNull(), eq(usernames.subList(100, 200)), isNull());
-  }
-
-  @Test
   void lookupUsersWithEmptyListDoesNotCallApi() throws ApiException {
-    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.emptyList()));
-    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.emptyList()));
-    assertEquals(Collections.emptyList(), this.service.listUsersByUsernames(Collections.emptyList()));
+    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.emptyList(), null));
+    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.emptyList(), null));
     verify(spiedSbeUsersApi, never()).lookupUsers(any(), any(), any(), any(), any());
   }
 
   @Test
   void lookupUsersWithOnlyNullElementsDoesNotCallApi() throws ApiException {
-    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(null)));
-    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.singletonList(null)));
-    assertEquals(Collections.emptyList(), this.service.listUsersByUsernames(Collections.singletonList(null)));
+    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(null), null));
+    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.singletonList(null), null));
     verify(spiedSbeUsersApi, never()).lookupUsers(any(), any(), any(), any(), any());
   }
 
   @Test
   void lookupUsersWithOnlyBlankElementsDoesNotCallApi() throws ApiException {
-    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Arrays.asList("", " ")));
-    assertEquals(Collections.emptyList(), this.service.listUsersByUsernames(Arrays.asList("", " ")));
+    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Arrays.asList("", " "), null));
     verify(spiedSbeUsersApi, never()).lookupUsers(any(), any(), any(), any(), any());
   }
 
@@ -692,16 +748,13 @@ class UserServiceTest {
     String response = JsonHelper.readFromClasspath("/user/users.json");
     this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
 
-    this.service.listUsersByEmails(Arrays.asList("tibot@symphony.com", " "));
+    this.service.listUsersByEmails(Arrays.asList("tibot@symphony.com", " "), null);
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), eq(Collections.singletonList("tibot@symphony.com")), isNull(), isNull());
-
-    this.service.listUsersByUsernames(Arrays.asList("", "tibot"));
-    verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), isNull(), eq(Collections.singletonList("tibot")), isNull());
   }
 
   @Test
   void listUsersByIdsWithOnlyNonPositiveIdsDoesNotCallApi() throws ApiException {
-    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Arrays.asList(0L, -1L)));
+    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Arrays.asList(0L, -1L), null));
     verify(spiedSbeUsersApi, never()).lookupUsers(any(), any(), any(), any(), any());
   }
 
@@ -710,7 +763,7 @@ class UserServiceTest {
     String response = JsonHelper.readFromClasspath("/user/users.json");
     this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
 
-    this.service.listUsersByIds(Arrays.asList(0L, 1234L, -1L));
+    this.service.listUsersByIds(Arrays.asList(0L, 1234L, -1L), null);
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), eq(Collections.singletonList("1234")), isNull(), isNull(), isNull());
   }
 
@@ -719,7 +772,7 @@ class UserServiceTest {
     this.mockApiClient.onGet(400, LOOKUP_USERS_V5, "{\"message\": \"All emails are invalid.\"}");
 
     ApiRuntimeException exception = assertThrows(ApiRuntimeException.class,
-        () -> this.service.listUsersByEmails(Collections.singletonList("not-an-email")));
+        () -> this.service.listUsersByEmails(Collections.singletonList("not-an-email"), null));
 
     assertEquals(400, exception.getCode());
   }
@@ -731,7 +784,7 @@ class UserServiceTest {
         .collect(Collectors.toList());
 
     ApiRuntimeException exception = assertThrows(ApiRuntimeException.class,
-        () -> this.service.listUsersByEmails(emails));
+        () -> this.service.listUsersByEmails(emails, null));
 
     assertEquals(400, exception.getCode());
     verify(spiedSbeUsersApi, times(2)).lookupUsers(eq("1234"), isNull(), any(), isNull(), isNull());
@@ -742,7 +795,7 @@ class UserServiceTest {
     when(authSession.getSessionToken()).thenReturn(null);
 
     ApiRuntimeException exception = assertThrows(ApiRuntimeException.class,
-        () -> this.service.listUsersByEmails(Collections.singletonList("tibot@symphony.com")));
+        () -> this.service.listUsersByEmails(Collections.singletonList("tibot@symphony.com"), null));
 
     assertEquals(400, exception.getCode());
     verify(spiedSbeUsersApi).lookupUsers(isNull(), isNull(), eq(Collections.singletonList("tibot@symphony.com")),
@@ -754,7 +807,7 @@ class UserServiceTest {
     this.mockApiClient.onGet(LOOKUP_USERS_V5, "{\"users\": [{\"id\": 1234, \"username\": \"tibot\"}], "
         + "\"errors\": [{\"error\": \"invalid.format\", \"email\": \"not-an-email\"}]}");
 
-    List<UserV2> users = this.service.listUsersByEmails(Arrays.asList("tibot@symphony.com", "not-an-email"));
+    List<UserV2> users = this.service.listUsersByEmails(Arrays.asList("tibot@symphony.com", "not-an-email"), null);
 
     assertEquals(1, users.size());
     assertEquals(1234L, users.get(0).getId());
@@ -770,7 +823,7 @@ class UserServiceTest {
         .when(spiedSbeUsersApi)
         .lookupUsers(eq("1234"), isNull(), eq(emails.subList(0, 100)), isNull(), isNull());
 
-    List<UserV2> users = this.service.listUsersByEmails(emails);
+    List<UserV2> users = this.service.listUsersByEmails(emails, null);
 
     assertEquals(1, users.size());
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), eq(emails.subList(100, 101)), isNull(), isNull());
@@ -785,7 +838,7 @@ class UserServiceTest {
     List<String> emailsWithDuplicates = new ArrayList<>(emails);
     emailsWithDuplicates.add("USER1@symphony.com");
 
-    this.service.listUsersByEmails(emailsWithDuplicates);
+    this.service.listUsersByEmails(emailsWithDuplicates, null);
 
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), eq(emails), isNull(), isNull());
   }
@@ -795,11 +848,8 @@ class UserServiceTest {
     String response = JsonHelper.readFromClasspath("/user/users.json");
     this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
 
-    this.service.listUsersByEmails(Arrays.asList(" tibot@symphony.com ", "tibot@symphony.com"));
+    this.service.listUsersByEmails(Arrays.asList(" tibot@symphony.com ", "tibot@symphony.com"), null);
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), eq(Collections.singletonList("tibot@symphony.com")), isNull(), isNull());
-
-    this.service.listUsersByUsernames(Collections.singletonList("\ttibot "));
-    verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), isNull(), eq(Collections.singletonList("tibot")), isNull());
   }
 
   @Test
@@ -807,17 +857,13 @@ class UserServiceTest {
     String response = JsonHelper.readFromClasspath("/user/users.json");
     this.mockApiClient.onGet(LOOKUP_USERS_V5, response);
 
-    List<UserV2> users1 = this.service.listUsersByIds(Arrays.asList(1234L, null));
+    List<UserV2> users1 = this.service.listUsersByIds(Arrays.asList(1234L, null), null);
     assertEquals(1, users1.size());
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), eq(Collections.singletonList("1234")), isNull(), isNull(), isNull());
 
-    List<UserV2> users2 = this.service.listUsersByEmails(Arrays.asList("tibot@symphony.com", null));
+    List<UserV2> users2 = this.service.listUsersByEmails(Arrays.asList("tibot@symphony.com", null), null);
     assertEquals(1, users2.size());
     verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), eq(Collections.singletonList("tibot@symphony.com")), isNull(), isNull());
-
-    List<UserV2> users3 = this.service.listUsersByUsernames(Arrays.asList("tibot", null));
-    assertEquals(1, users3.size());
-    verify(spiedSbeUsersApi).lookupUsers(eq("1234"), isNull(), isNull(), eq(Collections.singletonList("tibot")), isNull());
   }
 
   @Test
@@ -997,22 +1043,34 @@ class UserServiceTest {
   }
 
   @Test
-  void lookupUsersWithLocalNoContent() {
+  void lookupUsersV3NoContent() {
     this.mockApiClient.onGet(SEARCH_USERS_V3, "{}");
 
     assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(1234L), true, true));
     assertEquals(Collections.emptyList(),
         this.service.listUsersByEmails(Collections.singletonList("x@x.com"), true, true));
+    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(1234L)));
+    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.singletonList("x@x.com")));
+    assertEquals(Collections.emptyList(),
+        this.service.listUsersByUsernames(Collections.singletonList("user-name"), true));
+    assertEquals(Collections.emptyList(), this.service.listUsersByUsernames(Collections.singletonList("user-name")));
   }
 
   @Test
-  void lookupUsersWithLocalFailed() {
+  void lookupUsersV3Failed() {
     this.mockApiClient.onGet(400, SEARCH_USERS_V3, "{}");
 
     assertThrows(ApiRuntimeException.class,
         () -> this.service.listUsersByIds(Collections.singletonList(1234L), true, true));
     assertThrows(ApiRuntimeException.class,
         () -> this.service.listUsersByEmails(Collections.singletonList("tibot@symphony.com"), true, true));
+    assertThrows(ApiRuntimeException.class,
+        () -> this.service.listUsersByUsernames(Collections.singletonList("tibot"), true));
+    assertThrows(ApiRuntimeException.class, () -> this.service.listUsersByIds(Collections.singletonList(1234L)));
+    assertThrows(ApiRuntimeException.class,
+        () -> this.service.listUsersByEmails(Collections.singletonList("tibot@symphony.com")));
+    assertThrows(ApiRuntimeException.class,
+        () -> this.service.listUsersByUsernames(Collections.singletonList("tibot")));
   }
 
   private static List<String> toStrings(List<Long> values) {
@@ -1035,13 +1093,6 @@ class UserServiceTest {
         () -> this.service.listUsersByIds(Collections.singletonList(1234L), true));
     assertThrows(ApiRuntimeException.class,
         () -> this.service.listUsersByEmails(Collections.singletonList("tibot@symphony.com"), true));
-    assertThrows(ApiRuntimeException.class,
-        () -> this.service.listUsersByUsernames(Collections.singletonList("tibot"), true));
-    assertThrows(ApiRuntimeException.class, () -> this.service.listUsersByIds(Collections.singletonList(1234L)));
-    assertThrows(ApiRuntimeException.class,
-        () -> this.service.listUsersByEmails(Collections.singletonList("tibot@symphony.com")));
-    assertThrows(ApiRuntimeException.class,
-        () -> this.service.listUsersByUsernames(Collections.singletonList("tibot")));
   }
 
   @Test
@@ -1049,19 +1100,16 @@ class UserServiceTest {
     this.mockApiClient.onGet(LOOKUP_USERS_V5, "{}");
 
     assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(1234L), true));
-    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(1234L)));
+    assertEquals(Collections.emptyList(), this.service.listUsersByIds(Collections.singletonList(1234L), null));
     assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.singletonList("x@x.com"), true));
-    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.singletonList("x@x.com")));
-    assertEquals(Collections.emptyList(),
-        this.service.listUsersByUsernames(Collections.singletonList("user-name"), true));
-    assertEquals(Collections.emptyList(), this.service.listUsersByUsernames(Collections.singletonList("user-name")));
+    assertEquals(Collections.emptyList(), this.service.listUsersByEmails(Collections.singletonList("x@x.com"), null));
   }
 
   @Test
   void lookupUsersNoContent() {
     this.mockApiClient.onGet(204, LOOKUP_USERS_V5, "");
     assertEquals(Collections.emptyList(),
-        this.service.listUsersByIds(Collections.singletonList(1234L)));
+        this.service.listUsersByIds(Collections.singletonList(1234L), null));
   }
 
   @Test

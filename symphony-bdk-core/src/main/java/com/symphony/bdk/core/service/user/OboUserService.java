@@ -21,8 +21,12 @@ public interface OboUserService {
   /**
    * {@link UserService#listUsersByIds(List, Boolean)}
    * <p>
-   * Null, non-positive and duplicate ids are dropped, and lists longer than 100 elements, the maximum accepted by the
-   * {@code /v5/users} lookup endpoint, are split into several calls.
+   * {@link UserService} calls the {@code /v5/users} lookup endpoint: null, non-positive and duplicate ids are
+   * dropped, and lists longer than 100 elements, the maximum accepted by the endpoint, are split into several calls.
+   * <p>
+   * The default implementation, kept for implementations of this interface predating this method, delegates to
+   * {@link #listUsersByIds(List, Boolean, Boolean)} with {@code local} set to false, which calls
+   * {@code /pod/v3/users} without any of the above.
    *
    * @param uidList List of user ids
    * @param active  If not set all user status will be returned,
@@ -30,7 +34,9 @@ public interface OboUserService {
    *                if false all inactive users will be returned
    * @return Users found by user ids
    */
-  List<UserV2> listUsersByIds(List<Long> uidList, @Nullable Boolean active);
+  default List<UserV2> listUsersByIds(List<Long> uidList, @Nullable Boolean active) {
+    return listUsersByIds(uidList, false, active);
+  }
 
   /**
    * {@link UserService#listUsersByIds(List, Boolean, Boolean)}
@@ -53,8 +59,6 @@ public interface OboUserService {
 
   /**
    * {@link UserService#listUsersByIds(List)}
-   * <p>
-   * Same as {@link #listUsersByIds(List, Boolean)}, returning users of any status.
    *
    * @param uidList List of user ids
    * @return Users found by user ids
@@ -65,10 +69,15 @@ public interface OboUserService {
   /**
    * {@link UserService#listUsersByEmails(List, Boolean)}
    * <p>
-   * Values are stripped of surrounding whitespace, null, blank and duplicate (ignoring case) values are dropped, and
-   * lists longer than 100 elements, the maximum accepted by the {@code /v5/users} lookup endpoint, are split into
-   * several calls. A call rejected with a 400 because none of its emails is valid matches no user, so that the users
-   * found by the other calls are still returned. The 400 is raised if every call is rejected.
+   * {@link UserService} calls the {@code /v5/users} lookup endpoint: values are stripped of surrounding whitespace,
+   * null, blank and duplicate (ignoring case) values are dropped, and lists longer than 100 elements, the maximum
+   * accepted by the endpoint, are split into several calls. A call rejected with a 400 because none of its emails is
+   * valid matches no user, so that the users found by the other calls are still returned. The 400 is raised if every
+   * call is rejected.
+   * <p>
+   * The default implementation, kept for implementations of this interface predating this method, delegates to
+   * {@link #listUsersByEmails(List, Boolean, Boolean)} with {@code local} set to false, which calls
+   * {@code /pod/v3/users} without any of the above.
    *
    * @param emailList List of emails
    * @param active    If not set all user status will be returned,
@@ -76,7 +85,9 @@ public interface OboUserService {
    *                  if false all inactive users will be returned
    * @return Users found by emails.
    */
-  List<UserV2> listUsersByEmails(List<String> emailList, @Nullable Boolean active);
+  default List<UserV2> listUsersByEmails(List<String> emailList, @Nullable Boolean active) {
+    return listUsersByEmails(emailList, false, active);
+  }
 
   /**
    * {@link UserService#listUsersByEmails(List, Boolean, Boolean)}
@@ -99,8 +110,6 @@ public interface OboUserService {
 
   /**
    * {@link UserService#listUsersByEmails(List)}
-   * <p>
-   * Same as {@link #listUsersByEmails(List, Boolean)}, returning users of any status.
    *
    * @param emailList List of emails
    * @return Users found by emails
@@ -110,8 +119,6 @@ public interface OboUserService {
 
   /**
    * {@link UserService#listUsersByUsernames(List, Boolean)}
-   * <p>
-   * Values are prepared and split into several calls as in {@link #listUsersByEmails(List, Boolean)}.
    *
    * @param usernameList List of usernames
    * @param active       If not set all user status will be returned,
@@ -124,8 +131,6 @@ public interface OboUserService {
 
   /**
    * {@link UserService#listUsersByUsernames(List)}
-   * <p>
-   * Same as {@link #listUsersByUsernames(List, Boolean)}, returning users of any status.
    *
    * @param usernameList List of usernames
    * @return Users found by usernames

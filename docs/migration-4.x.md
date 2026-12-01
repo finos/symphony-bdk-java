@@ -234,17 +234,19 @@ Boot's dependency management pulls in `symphony-bdk-http-jdk` transitively and t
   `symphony-bdk-http-webclient`) explicitly and declare your own `ApiClientBuilderProvider` bean to keep the previous
   transport.
 
-## 10. `UserService` lookups move to `/v5/users`, the `local` overloads are deprecated
+## 10. New `UserService` lookups on `/v5/users`, the `local` overloads are deprecated
 
-`UserService#listUsersByIds`, `listUsersByEmails` and `listUsersByUsernames` (and their `OboUserService`
-counterparts) now call the `/v5/users` lookup endpoint instead of `/pod/v3/users`, except for the overloads taking a
-`local` parameter. Those are deprecated and will be removed in a future major version. They keep calling
+`UserService#listUsersByIds(List<Long>, Boolean active)` and `listUsersByEmails(List<String>, Boolean active)` (and
+their `OboUserService` counterparts) are new overloads calling the `/v5/users` lookup endpoint. The overloads taking a
+`local` parameter are deprecated in their favor and will be removed in a future major version. They keep calling
 `/pod/v3/users` unchanged in the meantime. Drop the `local` argument to move to `/v5/users`:
 
 - `listUsersByIds(List<Long> uidList, Boolean local, Boolean active)` → `listUsersByIds(List<Long> uidList, Boolean active)`
 - `listUsersByEmails(List<String> emailList, Boolean local, Boolean active)` → `listUsersByEmails(List<String> emailList, Boolean active)`
 
-`searchUsers` and `searchAllUsers` still accept `local`.
+The existing `listUsersByIds(List<Long>)`, `listUsersByEmails(List<String>)` and `listUsersByUsernames` overloads are
+unchanged and keep calling `/pod/v3/users`. Pass `null` as `active` to the new overloads to look up users of any
+status on `/v5/users`. `searchUsers` and `searchAllUsers` still accept `local`.
 
 On `/v5/users`, the caller no longer chooses whether users are looked up locally or in Directory:
 
@@ -252,30 +254,29 @@ On `/v5/users`, the caller no longer chooses whether users are looked up locally
   `local=true`.
 - Emails are matched against the caller's pod first, and only those without a local match are looked up in Directory.
   `/pod/v3/users` without `local=true` looked up every email in Directory.
-- Usernames are only resolved in the caller's pod, as before.
 - Directory lookups only return users when the caller is entitled to external IMs or external rooms.
 - `active` also filters the users found in Directory, `/pod/v3/users` only applied it to the caller's pod.
 
-This also applies to the `listUsersByIds(List<Long>)` and `listUsersByEmails(List<String>)` overloads, which
-previously always passed `local=false`.
-
 Values are deduplicated and sent in batches of 100, so lists longer than 100 elements, which `/pod/v3/users` rejected
-with a 400, are now accepted. An empty list returns no user without calling the endpoint. A batch in which every email
+with a 400, are accepted. An empty list returns no user without calling the endpoint. A batch in which every email
 is malformed matches no user, unless every batch is rejected, in which case the 400 is raised as an
 `ApiRuntimeException`.
 
-`OboUserService` gained the `listUsersByIds(List<Long>, Boolean)` and `listUsersByEmails(List<String>, Boolean)`
-methods. Classes implementing `OboUserService` themselves must implement them too.
+The new `OboUserService` methods are `default` methods delegating to the deprecated overloads with `local=false`, so
+classes implementing `OboUserService` themselves keep compiling, and keep calling `/pod/v3/users` until they override
+them.
 
-`/v5/users` is served from the pod root rather than `/pod`, so `UserService` now also takes a `SbeUsersApi` built on
-`ApiClientFactory#getUsersClient()`. Both public constructors gained a `SbeUsersApi` parameter after `AuditTrailApi`:
+`/v5/users` is served from the pod root rather than `/pod`, so the `/v5/users` methods of `UserService` (the new
+lookup overloads above, and `listUsers` and `listAllUsers`, see below) need a `SbeUsersApi` built on
+`ApiClientFactory#getUsersClient()`. `UserService` gained two constructors taking one after `AuditTrailApi`:
 
-- `UserService(UserApi, UsersApi, AuditTrailApi, AuthSession, RetryWithRecoveryBuilder)` → `UserService(UserApi, UsersApi, AuditTrailApi, SbeUsersApi, AuthSession, RetryWithRecoveryBuilder)`
-- `UserService(UserApi, UsersApi, AuditTrailApi, RetryWithRecoveryBuilder)` → `UserService(UserApi, UsersApi, AuditTrailApi, SbeUsersApi, RetryWithRecoveryBuilder)`
+- `UserService(UserApi, UsersApi, AuditTrailApi, SbeUsersApi, AuthSession, RetryWithRecoveryBuilder)`
+- `UserService(UserApi, UsersApi, AuditTrailApi, SbeUsersApi, RetryWithRecoveryBuilder)`
 
-This only affects code that instantiates `UserService` directly, e.g. a custom `userService` or `oboUserService` bean.
-`SymphonyBdk#users()` and the Spring Boot starter are already wired, and the starter exposes a `SbeUsersApi` bean
-built on its `usersApiClient` bean.
+The existing constructors are kept. A `UserService` created with them has no `SbeUsersApi`: its `/v5/users` methods
+throw an `IllegalStateException`, all the other methods work as before. This only matters for code that instantiates
+`UserService` directly, e.g. a custom `userService` or `oboUserService` bean. `SymphonyBdk#users()` and the Spring Boot
+starter are already wired, and the starter exposes a `SbeUsersApi` bean built on its `usersApiClient` bean.
 
 The generated `ClientDataApi` class is removed: its `getClientData` operation is now generated on `SbeUsersApi`, with
 the same signature. Code calling it directly should build a `SbeUsersApi` on the same `ApiClient` instead, or use
