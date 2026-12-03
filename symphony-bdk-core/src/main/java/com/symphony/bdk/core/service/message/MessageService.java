@@ -32,6 +32,7 @@ import com.symphony.bdk.gen.api.model.MessageSearchQuery;
 import com.symphony.bdk.gen.api.model.MessageStatus;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4ImportResponse;
 import com.symphony.bdk.gen.api.model.V4ImportedMessage;
@@ -353,26 +354,81 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
   @Override
   public List<V4Message> searchMessagesSemantic(String query, @Nullable String streamId, @Nullable Instant from,
       @Nullable Instant to, @Nullable PaginationAttribute pagination) {
-    if (from != null && to != null && !from.isBefore(to)) {
-      throw new IllegalArgumentException("The 'from' instant must be before the 'to' instant.");
-    }
-    if (retrieverOverride != null) {
-      // overrides predating the date range only implement the search without it
-      return executeAndRetry("searchMessagesSemantic", messagesApi.getApiClient().getBasePath(),
-          () -> wrapOverrideException(() -> from == null && to == null
-              ? retrieverOverride.searchMessagesSemantic(authSession, query, streamId, pagination)
-              : retrieverOverride.searchMessagesSemantic(authSession, query, streamId, from, to, pagination)));
-    }
-    final SemanticSearchQuery searchQuery = new SemanticSearchQuery()
+    return searchMessagesSemantic(new SemanticSearchQuery()
         .text(query)
-        .threadId(streamId != null ? toUrlSafeIdIfNeeded(streamId) : null)
+        .threadId(streamId)
         .fromDate(from != null ? from.toEpochMilli() : null)
-        .toDate(to != null ? to.toEpochMilli() : null);
+        .toDate(to != null ? to.toEpochMilli() : null), pagination);
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public List<V4Message> searchMessagesSemantic(SemanticSearchQuery query, @Nullable PaginationAttribute pagination) {
+    checkSemanticDateRange(query);
+    final Long fromDate = query.getFromDate();
+    final Long toDate = query.getToDate();
+    final boolean roomFiltered = (query.getChannels() != null && !query.getChannels().isEmpty())
+        || query.getAudience() != null;
+    if (retrieverOverride != null) {
+      final String text = query.getText();
+      final String streamId = query.getThreadId();
+      final Instant from = fromDate != null ? Instant.ofEpochMilli(fromDate) : null;
+      final Instant to = toDate != null ? Instant.ofEpochMilli(toDate) : null;
+      // overrides predating the date range or the room filters only implement the search without them
+      return executeAndRetry("searchMessagesSemantic", messagesApi.getApiClient().getBasePath(),
+          () -> wrapOverrideException(() -> {
+            if (roomFiltered) {
+              return retrieverOverride.searchMessagesSemantic(authSession, query, pagination);
+            }
+            return from == null && to == null
+                ? retrieverOverride.searchMessagesSemantic(authSession, text, streamId, pagination)
+                : retrieverOverride.searchMessagesSemantic(authSession, text, streamId, from, to, pagination);
+          }));
+    }
+    final SemanticSearchQuery searchQuery = toAgentSemanticQuery(query);
     return executeAndRetry("searchMessagesSemantic", messagesApi.getApiClient().getBasePath(),
         () -> messagesApi.v4MessageSearchSemanticPost(
             pagination != null ? pagination.getSkip() : null,
             pagination != null ? pagination.getLimit() : null,
             authSession.getSessionToken(), authSession.getKeyManagerToken(), searchQuery));
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query,
+      @Nullable PaginationAttribute pagination) {
+    checkSemanticDateRange(query);
+    if (retrieverOverride != null) {
+      return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+          () -> wrapOverrideException(() -> retrieverOverride.searchConversationBlocks(authSession, query, pagination)));
+    }
+    final SemanticSearchQuery searchQuery = toAgentSemanticQuery(query);
+    return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+        () -> messagesApi.v4MessageSearchSemanticContextPost(
+            pagination != null ? pagination.getSkip() : null,
+            pagination != null ? pagination.getLimit() : null,
+            authSession.getSessionToken(), authSession.getKeyManagerToken(), searchQuery));
+  }
+
+  private static void checkSemanticDateRange(SemanticSearchQuery query) {
+    if (query.getFromDate() != null && query.getToDate() != null && query.getFromDate() >= query.getToDate()) {
+      throw new IllegalArgumentException("The 'from' instant must be before the 'to' instant.");
+    }
+  }
+
+  // the caller query is left untouched
+  private SemanticSearchQuery toAgentSemanticQuery(SemanticSearchQuery query) {
+    return new SemanticSearchQuery()
+        .text(query.getText())
+        .threadId(query.getThreadId() != null ? toUrlSafeIdIfNeeded(query.getThreadId()) : null)
+        .fromDate(query.getFromDate())
+        .toDate(query.getToDate())
+        .channels(query.getChannels() != null && !query.getChannels().isEmpty() ? query.getChannels() : null)
+        .audience(query.getAudience());
   }
 
   /**

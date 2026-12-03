@@ -4,6 +4,8 @@ import com.symphony.bdk.core.service.message.model.Message;
 import com.symphony.bdk.core.service.pagination.model.PaginationAttribute;
 import com.symphony.bdk.core.service.stream.constant.AttachmentSort;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
+import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4Message;
 import com.symphony.bdk.gen.api.model.V4MessageBlastResponse;
@@ -298,4 +300,31 @@ public interface OboMessageService {
    */
   List<V4Message> searchMessagesSemantic(String query, @Nullable String streamId, @Nullable Instant from,
       @Nullable Instant to, @Nullable PaginationAttribute pagination);
+
+  /**
+   * Searches for messages using a natural-language semantic query. Unlike the keyword based
+   * {@code /v1/message/search} endpoint, the query is interpreted by meaning rather than matched as
+   * {@code field:value} pairs.
+   *
+   * @param query      the natural-language {@code text}, optionally restricted to a stream ({@code threadId}), to a
+   *                   time range ({@code fromDate} on or after, {@code toDate} before, epoch ms), to streams of some
+   *                   {@code channels} and to internal or external streams ({@code audience}).
+   * @param pagination the skip and limit for pagination.
+   * @return the list of matching messages.
+   * @throws IllegalArgumentException if {@code fromDate} is not before {@code toDate}.
+   * @see <a href="https://developers.symphony.com/restapi/reference/semantic-search-messages">Semantic search messages</a>
+   */
+  List<V4Message> searchMessagesSemantic(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
+
+  /**
+   * Runs the same search as {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)} and returns the
+   * matching messages within their surrounding conversation, as conversation blocks. Each block belongs to a single
+   * stream and contains the matching message(s) with the messages before and after them.
+   *
+   * @param query      the semantic search query, see {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)}.
+   * @param pagination the skip and limit applied to the search results the blocks are built from.
+   * @return the conversation blocks, with the number of search results they were built from.
+   * @throws IllegalArgumentException if {@code fromDate} is not before {@code toDate}.
+   */
+  V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
 }
