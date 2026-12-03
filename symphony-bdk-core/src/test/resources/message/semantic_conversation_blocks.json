@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "streamId": "streamid",
+      "messages": [
+        { "messageId": "messageId1", "timestamp": 1599656479496, "message": "<div data-format=\"PresentationML\" data-version=\"2.0\">before</div>" },
+        { "messageId": "messageId2", "timestamp": 1599656479497, "message": "<div data-format=\"PresentationML\" data-version=\"2.0\">match</div>" }
+      ]
+    }
+  ],
+  "total": 3
+}
