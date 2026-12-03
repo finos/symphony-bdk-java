@@ -32,6 +32,7 @@ import com.symphony.bdk.gen.api.model.MessageSearchQuery;
 import com.symphony.bdk.gen.api.model.MessageStatus;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4ImportResponse;
 import com.symphony.bdk.gen.api.model.V4ImportedMessage;
@@ -365,11 +366,9 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
    */
   @Override
   public List<V4Message> searchMessagesSemantic(SemanticSearchQuery query, @Nullable PaginationAttribute pagination) {
+    checkSemanticDateRange(query);
     final Long fromDate = query.getFromDate();
     final Long toDate = query.getToDate();
-    if (fromDate != null && toDate != null && fromDate >= toDate) {
-      throw new IllegalArgumentException("The 'from' instant must be before the 'to' instant.");
-    }
     final boolean roomFiltered = (query.getChannels() != null && !query.getChannels().isEmpty())
         || query.getAudience() != null;
     if (retrieverOverride != null) {
@@ -388,19 +387,48 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
                 : retrieverOverride.searchMessagesSemantic(authSession, text, streamId, from, to, pagination);
           }));
     }
-    // the caller query is left untouched
-    final SemanticSearchQuery searchQuery = new SemanticSearchQuery()
-        .text(query.getText())
-        .threadId(query.getThreadId() != null ? toUrlSafeIdIfNeeded(query.getThreadId()) : null)
-        .fromDate(fromDate)
-        .toDate(toDate)
-        .channels(query.getChannels() != null && !query.getChannels().isEmpty() ? query.getChannels() : null)
-        .audience(query.getAudience());
+    final SemanticSearchQuery searchQuery = toAgentSemanticQuery(query);
     return executeAndRetry("searchMessagesSemantic", messagesApi.getApiClient().getBasePath(),
         () -> messagesApi.v4MessageSearchSemanticPost(
             pagination != null ? pagination.getSkip() : null,
             pagination != null ? pagination.getLimit() : null,
             authSession.getSessionToken(), authSession.getKeyManagerToken(), searchQuery));
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query,
+      @Nullable PaginationAttribute pagination) {
+    checkSemanticDateRange(query);
+    if (retrieverOverride != null) {
+      return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+          () -> wrapOverrideException(() -> retrieverOverride.searchConversationBlocks(authSession, query, pagination)));
+    }
+    final SemanticSearchQuery searchQuery = toAgentSemanticQuery(query);
+    return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+        () -> messagesApi.v4MessageSearchSemanticContextPost(
+            pagination != null ? pagination.getSkip() : null,
+            pagination != null ? pagination.getLimit() : null,
+            authSession.getSessionToken(), authSession.getKeyManagerToken(), searchQuery));
+  }
+
+  private static void checkSemanticDateRange(SemanticSearchQuery query) {
+    if (query.getFromDate() != null && query.getToDate() != null && query.getFromDate() >= query.getToDate()) {
+      throw new IllegalArgumentException("The 'from' instant must be before the 'to' instant.");
+    }
+  }
+
+  // the caller query is left untouched
+  private SemanticSearchQuery toAgentSemanticQuery(SemanticSearchQuery query) {
+    return new SemanticSearchQuery()
+        .text(query.getText())
+        .threadId(query.getThreadId() != null ? toUrlSafeIdIfNeeded(query.getThreadId()) : null)
+        .fromDate(query.getFromDate())
+        .toDate(query.getToDate())
+        .channels(query.getChannels() != null && !query.getChannels().isEmpty() ? query.getChannels() : null)
+        .audience(query.getAudience());
   }
 
   /**

@@ -5,6 +5,7 @@ import com.symphony.bdk.core.service.pagination.model.PaginationAttribute;
 import com.symphony.bdk.core.service.stream.constant.AttachmentSort;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4Message;
 import com.symphony.bdk.gen.api.model.V4MessageBlastResponse;
@@ -314,4 +315,16 @@ public interface OboMessageService {
    * @see <a href="https://developers.symphony.com/restapi/reference/semantic-search-messages">Semantic search messages</a>
    */
   List<V4Message> searchMessagesSemantic(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
+
+  /**
+   * Runs the same search as {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)} and returns the
+   * matching messages within their surrounding conversation, as conversation blocks. Each block belongs to a single
+   * stream and contains the matching message(s) with the messages before and after them.
+   *
+   * @param query      the semantic search query, see {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)}.
+   * @param pagination the skip and limit applied to the search results the blocks are built from.
+   * @return the conversation blocks, with the number of search results they were built from.
+   * @throws IllegalArgumentException if {@code fromDate} is not before {@code toDate}.
+   */
+  V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
 }

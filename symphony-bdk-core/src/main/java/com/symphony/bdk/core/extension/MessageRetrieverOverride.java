@@ -5,6 +5,7 @@ import com.symphony.bdk.core.service.message.model.SortDir;
 import com.symphony.bdk.core.service.pagination.model.PaginationAttribute;
 import com.symphony.bdk.gen.api.model.MessageSearchQuery;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.V4Message;
 
 import org.apiguardian.api.API;
@@ -69,6 +70,14 @@ public interface MessageRetrieverOverride {
   default List<V4Message> searchMessagesSemantic(AuthSession session, SemanticSearchQuery query,
       @Nullable PaginationAttribute pagination) throws Exception {
     throw new UnsupportedOperationException("Semantic search with room filters is not supported by this override");
+  }
+
+  /**
+   * Semantic search returning conversation blocks. The default implementation rejects the call.
+   */
+  default V4ConversationBlocks searchConversationBlocks(AuthSession session, SemanticSearchQuery query,
+      @Nullable PaginationAttribute pagination) throws Exception {
+    throw new UnsupportedOperationException("Semantic search of conversation blocks is not supported by this override");
   }
 
   V4Message getMessage(AuthSession session, String messageId) throws Exception;
