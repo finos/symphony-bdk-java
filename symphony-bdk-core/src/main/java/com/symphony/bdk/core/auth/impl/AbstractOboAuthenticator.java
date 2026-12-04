@@ -14,7 +14,7 @@ import org.apiguardian.api.API;
  */
 @Slf4j
 @API(status = API.Status.INTERNAL)
-public abstract class AbstractOboAuthenticator implements OboAuthenticator {
+public abstract class AbstractOboAuthenticator implements OboSessionTokenProvider {
 
   protected final String appId;
   private final AuthenticationRetry<String> authenticationRetry;
@@ -24,7 +24,8 @@ public abstract class AbstractOboAuthenticator implements OboAuthenticator {
     this.authenticationRetry = new AuthenticationRetry<>(retryConfig);
   }
 
-  protected String retrieveOboSessionTokenByUserId(Long userId) throws AuthUnauthorizedException {
+  @Override
+  public String retrieveOboSessionTokenByUserId(Long userId) throws AuthUnauthorizedException {
     final String appSessionToken = retrieveAppSessionToken();
 
     final String unauthorizedErrorMessage = "Unable to authenticate on-behalf-of user with ID '" + userId + "'. "
@@ -34,7 +35,8 @@ public abstract class AbstractOboAuthenticator implements OboAuthenticator {
         () -> authenticateAndRetrieveOboSessionToken(appSessionToken, userId), unauthorizedErrorMessage);
   }
 
-  protected String retrieveOboSessionTokenByUsername(String username) throws AuthUnauthorizedException {
+  @Override
+  public String retrieveOboSessionTokenByUsername(String username) throws AuthUnauthorizedException {
     final String appSessionToken = retrieveAppSessionToken();
 
     final String unauthorizedErrorMessage =

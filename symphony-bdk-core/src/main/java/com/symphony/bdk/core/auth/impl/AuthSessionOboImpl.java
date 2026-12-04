@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 @API(status = API.Status.INTERNAL)
 public class AuthSessionOboImpl implements AuthSession {
 
-  private final OboAuthenticatorRsaImpl authenticator;
+  private final OboSessionTokenProvider authenticator;
   private final Long userId;
   private final String username;
 
@@ -25,7 +25,7 @@ public class AuthSessionOboImpl implements AuthSession {
    * @param authenticator
    * @param userId
    */
-  public AuthSessionOboImpl(OboAuthenticatorRsaImpl authenticator, Long userId) {
+  public AuthSessionOboImpl(OboSessionTokenProvider authenticator, Long userId) {
     this.authenticator = authenticator;
     this.userId = userId;
     this.username = null;
@@ -36,7 +36,7 @@ public class AuthSessionOboImpl implements AuthSession {
    * @param authenticator
    * @param username
    */
-  public AuthSessionOboImpl(OboAuthenticatorRsaImpl authenticator, String username) {
+  public AuthSessionOboImpl(OboSessionTokenProvider authenticator, String username) {
     this.authenticator = authenticator;
     this.userId = null;
     this.username = username;
