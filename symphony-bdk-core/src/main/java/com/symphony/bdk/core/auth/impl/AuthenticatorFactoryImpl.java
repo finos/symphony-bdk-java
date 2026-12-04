@@ -8,11 +8,13 @@ import com.symphony.bdk.core.auth.exception.AuthInitializationException;
 import com.symphony.bdk.core.auth.jwt.JwtHelper;
 import com.symphony.bdk.core.client.ApiClientFactory;
 import com.symphony.bdk.core.config.model.BdkAuthenticationConfig;
+import com.symphony.bdk.core.config.model.BdkCommonJwtConfig;
 import com.symphony.bdk.core.config.model.BdkConfig;
 
 import com.symphony.bdk.core.service.version.AgentVersionService;
 
 import com.symphony.bdk.gen.api.SignalsApi;
+import com.symphony.bdk.http.api.ApiClient;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
@@ -24,6 +26,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
+import java.util.function.Supplier;
 
 /**
  * Factory class that provides new instances for the main authenticators :
@@ -59,53 +62,31 @@ public class AuthenticatorFactoryImpl implements AuthenticatorFactory {
   @Override
   public
   BotAuthenticator getBotAuthenticator() throws AuthInitializationException {
-    if (this.config.getBot().isBothCertificateAndRsaConfigured()) {
-      throw new AuthInitializationException(
-          "Both of certificate and rsa authentication are configured. Only one of them should be provided.");
-    }
-    if (this.config.getBot().isCertificateAuthenticationConfigured()) {
-      if (!this.config.getBot().isCertificateConfigurationValid()) {
-        throw new AuthInitializationException(
-            "Only one of certificate path or content should be configured for bot authentication.");
-      }
-      return new BotAuthenticatorCertImpl(
-          this.config.getRetry(),
-          this.config.getBot().getUsername(),
-          this.config.getCommonJwt(),
-          this.apiClientFactory.getLoginClient(),
-          this.apiClientFactory.getSessionAuthClient(),
-          this.apiClientFactory.getKeyAuthClient(),
-          new AgentVersionService(new SignalsApi(this.apiClientFactory.getAgentClient())),
-          this.config.getAgent().overridesParentConfig()
-      );
-    }
-    if (this.config.getBot().isRsaAuthenticationConfigured()) {
-      if (!this.config.getBot().isRsaConfigurationValid()) {
-        throw new AuthInitializationException(
-            "Only one of private key path or content should be configured for bot authentication.");
-      }
-      return new BotAuthenticatorRsaImpl(
-          this.config.getRetry(),
-          this.config.getBot().getUsername(),
-          this.config.getCommonJwt(),
-          this.loadPrivateKeyFromAuthenticationConfig(this.config.getBot()),
-          this.apiClientFactory.getLoginClient(),
-          this.apiClientFactory.getRelayClient(),
-          new AgentVersionService(new SignalsApi(this.apiClientFactory.getAgentClient())),
-          this.config.getAgent().overridesParentConfig()
-      );
-    }
-    throw new AuthInitializationException("Neither RSA private key nor certificate is configured.");
+    return this.createServiceAccountAuthenticator(
+        "bot",
+        this.config.getBot(),
+        this.config.getBot().getUsername(),
+        this.config.getCommonJwt(),
+        this.apiClientFactory::getSessionAuthClient,
+        this.apiClientFactory::getKeyAuthClient
+    );
   }
 
   /**
    * Creates a new instance of an {@link OboAuthenticator} service.
+   * For an App 2.0 ({@code app.type: "2.0"}), the OBO authenticator relies on the Common JWT of the app service
+   * account, authenticated with the app credentials.
    *
    * @return a new {@link OboAuthenticator} instance.
+   * @throws AuthInitializationException if the app credentials are invalid, or if an App 2.0 is configured together
+   *                                     with a bot.
    */
   @Override
   public
   OboAuthenticator getOboAuthenticator() throws AuthInitializationException {
+    if (this.config.getApp().isAppV2()) {
+      return this.getAppV2OboAuthenticator();
+    }
     if (this.config.getApp().isBothCertificateAndRsaConfigured()) {
       throw new AuthInitializationException(
           "Both of certificate and rsa authentication are configured. Only one of them should be provided.");
@@ -131,6 +112,75 @@ public class AuthenticatorFactoryImpl implements AuthenticatorFactory {
           this.config.getApp().getAppId(),
           this.loadPrivateKeyFromAuthenticationConfig(this.config.getApp()),
           this.apiClientFactory.getLoginClient()
+      );
+    }
+    throw new AuthInitializationException("Neither RSA private key nor certificate is configured.");
+  }
+
+  private OboAuthenticator getAppV2OboAuthenticator() throws AuthInitializationException {
+    if (this.config.isBotConfigured()) {
+      throw new AuthInitializationException("An App 2.0 (app.type: \"2.0\") is backed by its own service account: "
+          + "it cannot be configured together with a bot, remove the bot section.");
+    }
+    // the app service account session is only used for its Common JWT: refresh it with /idm/tokens rather than
+    // with a new login
+    final BdkCommonJwtConfig appCommonJwt = new BdkCommonJwtConfig();
+    appCommonJwt.setEnabled(true);
+
+    final AbstractBotAuthenticator appServiceAccountAuthenticator = this.createServiceAccountAuthenticator(
+        "app",
+        this.config.getApp(),
+        this.config.getApp().getServiceAccountUsername(),
+        appCommonJwt,
+        this.apiClientFactory::getExtAppSessionAuthClient,
+        // the KM token is never retrieved for the app service account
+        () -> null
+    );
+    return new OboAuthenticatorCommonJwtImpl(
+        this.config.getRetry(),
+        this.config.getApp().getAppId(),
+        this.apiClientFactory.getLoginClient(),
+        appServiceAccountAuthenticator
+    );
+  }
+
+  private AbstractBotAuthenticator createServiceAccountAuthenticator(String label, BdkAuthenticationConfig authConfig,
+      String username, BdkCommonJwtConfig commonJwtConfig, Supplier<ApiClient> sessionAuthClient,
+      Supplier<ApiClient> keyAuthClient) throws AuthInitializationException {
+    if (authConfig.isBothCertificateAndRsaConfigured()) {
+      throw new AuthInitializationException(
+          "Both of certificate and rsa authentication are configured. Only one of them should be provided.");
+    }
+    if (authConfig.isCertificateAuthenticationConfigured()) {
+      if (!authConfig.isCertificateConfigurationValid()) {
+        throw new AuthInitializationException(
+            "Only one of certificate path or content should be configured for " + label + " authentication.");
+      }
+      return new BotAuthenticatorCertImpl(
+          this.config.getRetry(),
+          username,
+          commonJwtConfig,
+          this.apiClientFactory.getLoginClient(),
+          sessionAuthClient.get(),
+          keyAuthClient.get(),
+          new AgentVersionService(new SignalsApi(this.apiClientFactory.getAgentClient())),
+          this.config.getAgent().overridesParentConfig()
+      );
+    }
+    if (authConfig.isRsaAuthenticationConfigured()) {
+      if (!authConfig.isRsaConfigurationValid()) {
+        throw new AuthInitializationException(
+            "Only one of private key path or content should be configured for " + label + " authentication.");
+      }
+      return new BotAuthenticatorRsaImpl(
+          this.config.getRetry(),
+          username,
+          commonJwtConfig,
+          this.loadPrivateKeyFromAuthenticationConfig(authConfig),
+          this.apiClientFactory.getLoginClient(),
+          this.apiClientFactory.getRelayClient(),
+          new AgentVersionService(new SignalsApi(this.apiClientFactory.getAgentClient())),
+          this.config.getAgent().overridesParentConfig()
       );
     }
     throw new AuthInitializationException("Neither RSA private key nor certificate is configured.");

@@ -191,6 +191,48 @@ public class Example {
 }
 ```
 
+### App 2.0
+
+An App 2.0 is an app backed by its own service account. The app credentials authenticate that service account, and
+the pod accepts its Common JWT as the app credential for OBO authentication. Declare it with `type: "2.0"` in the `app`
+section, without any `bot` section:
+
+```yaml
+host: acme.symphony.com
+
+app:
+  type: "2.0"
+  appId: app-id
+  privateKey:
+    path: /path/to/app/rsa-private-key.pem
+```
+
+With this configuration:
+- The app service account authenticates with `appId` as username. Set `app.username` to override it if the service
+  account username differs from the `appId`. `app.certificate` can be used instead of `app.privateKey`.
+- The app service account is authenticated on the first OBO authentication, and its session is reused afterwards. No
+  Key Manager token is retrieved for it.
+- OBO sessions (`bdk.obo(username)`, `bdk.obo(userId)`) are retrieved by calling
+  `/login/pubkey/app/user/{userId}/authenticate` or `/login/pubkey/app/username/{username}/authenticate` with the app
+  service account's Common JWT as `Authorization: Bearer` header. The app session token step
+  (`/login/pubkey/app/authenticate`) is skipped. The OBO API is the same as described in the
+  [OBO section](#obo-on-behalf-of-authentication).
+- The Common JWT is refreshed with `/login/idm/tokens` when it is about to expire, before each OBO authentication or OBO
+  session refresh. If that fails, the app service account authenticates again.
+- The app service account does not back the bot services: as for any configuration without a `bot`, they throw a
+  `BotNotConfiguredException` (see [BDK running without Bot username](#bdk-running-without-bot-username-service-account-configured)).
+- An App 2.0 cannot be configured together with a `bot`: an `AuthInitializationException` is thrown at startup (wrapped
+  in a `BeanInitializationException` with the Spring Boot starter).
+- The Common JWT is required on the pod (SBE 20.14 or later). If the app service account session has none, OBO
+  authentication fails with an `UnsupportedOperationException`. App 2.0 OBO has only been verified with RSA
+  authentication; check that your pod returns a Common JWT if you use certificate authentication.
+
+The [Circle Of Trust](#circle-of-trust) (extension app authentication) keeps using the `appId` and the app private key or
+certificate, exactly as for an app with type `"1.0"`.
+
+The default `type` is `"1.0"`: the app authenticates with the app endpoints (`/login/pubkey/app/authenticate`), as
+described above.
+
 ### BDK running without Bot username (service account) configured
 
 When the bot `username` (service account) is not configured in the Bdk configuration, the bot project will be still runnable but only in the
