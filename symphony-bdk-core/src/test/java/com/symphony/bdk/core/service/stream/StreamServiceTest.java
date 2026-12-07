@@ -30,10 +30,8 @@ import com.symphony.bdk.gen.api.model.MemberInfo;
 import com.symphony.bdk.gen.api.model.RoomDetail;
 import com.symphony.bdk.gen.api.model.ShareContent;
 import com.symphony.bdk.gen.api.model.Stream;
-import com.symphony.bdk.gen.api.model.StreamArrayResponse;
 import com.symphony.bdk.gen.api.model.StreamAttributes;
 import com.symphony.bdk.gen.api.model.StreamFilter;
-import com.symphony.bdk.gen.api.model.StreamSubtype;
 import com.symphony.bdk.gen.api.model.StreamType;
 import com.symphony.bdk.gen.api.model.UserId;
 import com.symphony.bdk.gen.api.model.V1IMAttributes;
@@ -49,6 +47,8 @@ import com.symphony.bdk.gen.api.model.V2StreamAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomDetail;
 import com.symphony.bdk.gen.api.model.V3RoomSearchResults;
+import com.symphony.bdk.gen.api.model.V4StreamArrayResponse;
+import com.symphony.bdk.gen.api.model.V4StreamSubtype;
 import com.symphony.bdk.http.api.ApiClient;
 import com.symphony.bdk.http.api.ApiException;
 import com.symphony.bdk.http.api.ApiRuntimeException;
@@ -551,14 +551,15 @@ public class StreamServiceTest {
     this.mockApiClient.onGet(V4_STREAMS_INFO,
         "{\"streams\": [{\"id\": \"p9B316LKDto7iOECc8Xuz3qeWsc0bdA\", \"active\": true}], \"nextStreamId\": \"stream123\"}");
 
-    StreamArrayResponse response = this.service.listStreamsInfo(null, 10, "stream000", false, true, "WHATSAPP", "INTERNAL", List.of(StreamSubtype.AI_AGENT));
+    V4StreamArrayResponse response = this.service.listStreamsInfo(null, 10, "stream000", false, true, "WHATSAPP", "INTERNAL", List.of(
+        V4StreamSubtype.AI_AGENT));
 
     assertNotNull(response);
     assertEquals("stream123", response.getNextStreamId());
     assertEquals(1, response.getStreams().size());
     assertEquals("p9B316LKDto7iOECc8Xuz3qeWsc0bdA", response.getStreams().get(0).getId());
     assertTrue(response.getStreams().get(0).getActive());
-    verify(this.streamSearchApi).listStreamsInfo(eq("1234"), eq(null), eq(10), eq("stream000"), eq(false), eq(true), eq("WHATSAPP"), eq("INTERNAL"), eq(List.of(StreamSubtype.AI_AGENT)));
+    verify(this.streamSearchApi).listStreamsInfo(eq("1234"), eq(null), eq(10), eq("stream000"), eq(false), eq(true), eq("WHATSAPP"), eq("INTERNAL"), eq(List.of(V4StreamSubtype.AI_AGENT)));
   }
 
   @Test
@@ -566,13 +567,13 @@ public class StreamServiceTest {
     this.mockApiClient.onGet(V4_STREAMS_INFO,
         "{\"streams\": [{\"id\": \"p9B316LKDto7iOECc8Xuz3qeWsc0bdA\", \"active\": true}]}");
 
-    StreamArrayResponse response = this.service.listStreamsInfo(List.of("p9B316LKDto7iOECc8Xuz3qeWsc0bdA"), null, null, false, true, "WHATSAPP", "INTERNAL", List.of(StreamSubtype.AI_AGENT));
+    V4StreamArrayResponse response = this.service.listStreamsInfo(List.of("p9B316LKDto7iOECc8Xuz3qeWsc0bdA"), null, null, false, true, "WHATSAPP", "INTERNAL", List.of(V4StreamSubtype.AI_AGENT));
 
     assertNotNull(response);
     assertNull(response.getNextStreamId());
     assertEquals(1, response.getStreams().size());
     assertEquals("p9B316LKDto7iOECc8Xuz3qeWsc0bdA", response.getStreams().get(0).getId());
-    verify(this.streamSearchApi).listStreamsInfo(eq("1234"), eq(List.of("p9B316LKDto7iOECc8Xuz3qeWsc0bdA")), eq(null), eq(null), eq(false), eq(true), eq("WHATSAPP"), eq("INTERNAL"), eq(List.of(StreamSubtype.AI_AGENT)));
+    verify(this.streamSearchApi).listStreamsInfo(eq("1234"), eq(List.of("p9B316LKDto7iOECc8Xuz3qeWsc0bdA")), eq(null), eq(null), eq(false), eq(true), eq("WHATSAPP"), eq("INTERNAL"), eq(List.of(V4StreamSubtype.AI_AGENT)));
   }
 
   @Test
@@ -582,7 +583,8 @@ public class StreamServiceTest {
 
     this.service = new StreamService(this.streamsApi, this.spyRoomMembershipApi, this.shareApi, this.messagesApi,
         this.streamSearchApi, new RetryWithRecoveryBuilder<>());
-    StreamArrayResponse response = this.service.obo(this.authSession).listStreamsInfo(null, null, null, null, null, null, null, null);
+    V4StreamArrayResponse
+        response = this.service.obo(this.authSession).listStreamsInfo(null, null, null, null, null, null, null, null);
 
     assertNotNull(response);
     assertEquals("stream123", response.getNextStreamId());
@@ -595,7 +597,7 @@ public class StreamServiceTest {
   void listStreamsInfoTestFailed() {
     this.mockApiClient.onGet(400, V4_STREAMS_INFO, "{}");
 
-    assertThrows(ApiRuntimeException.class, () -> this.service.listStreamsInfo(null, 10, "stream000", false, true, "WHATSAPP", "INTERNAL", List.of(StreamSubtype.AI_AGENT)));
+    assertThrows(ApiRuntimeException.class, () -> this.service.listStreamsInfo(null, 10, "stream000", false, true, "WHATSAPP", "INTERNAL", List.of(V4StreamSubtype.AI_AGENT)));
   }
 
   @Test

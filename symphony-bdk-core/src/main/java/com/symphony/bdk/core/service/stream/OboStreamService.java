@@ -7,14 +7,16 @@ import com.symphony.bdk.gen.api.model.ShareContent;
 import com.symphony.bdk.gen.api.model.Stream;
 import com.symphony.bdk.gen.api.model.StreamAttributes;
 import com.symphony.bdk.gen.api.model.StreamFilter;
-import com.symphony.bdk.gen.api.model.StreamSubtype;
-import com.symphony.bdk.gen.api.model.StreamArrayResponse;
 import com.symphony.bdk.gen.api.model.V2Message;
 import com.symphony.bdk.gen.api.model.V2RoomSearchCriteria;
 import com.symphony.bdk.gen.api.model.V2StreamAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomDetail;
 import com.symphony.bdk.gen.api.model.V3RoomSearchResults;
+
+import com.symphony.bdk.gen.api.model.V4StreamArrayResponse;
+
+import com.symphony.bdk.gen.api.model.V4StreamSubtype;
 
 import org.apiguardian.api.API;
 import org.jspecify.annotations.Nullable;
@@ -267,16 +269,16 @@ public interface OboStreamService {
    * @param includeSubtypes Stream subtypes to restrict the result to: only streams of these subtypes are returned.
    *                        If not set, only regular streams are returned, INVISIBLE and AI_AGENT streams are
    *                        excluded.
-   * @return A {@link StreamArrayResponse} containing the matching streams and the next stream id, if any.
+   * @return A {@link V4StreamArrayResponse} containing the matching streams and the next stream id, if any.
    * @see <a href="https://developers.symphony.com/restapi/reference/list-streams-info">List Streams Info</a>
    */
-  StreamArrayResponse listStreamsInfo(@Nullable List<String> streamIds,
+  V4StreamArrayResponse listStreamsInfo(@Nullable List<String> streamIds,
       @Nullable Integer limit,
       @Nullable String lastStreamId,
       @Nullable Boolean includeHidden,
       @Nullable Boolean onlyUnread,
       @Nullable String channel,
       @Nullable String origin,
-      @Nullable List<StreamSubtype> includeSubtypes);
+      @Nullable List<V4StreamSubtype> includeSubtypes);
 
 }

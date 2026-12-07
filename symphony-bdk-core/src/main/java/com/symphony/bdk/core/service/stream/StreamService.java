@@ -21,10 +21,8 @@ import com.symphony.bdk.gen.api.model.MemberInfo;
 import com.symphony.bdk.gen.api.model.RoomDetail;
 import com.symphony.bdk.gen.api.model.ShareContent;
 import com.symphony.bdk.gen.api.model.Stream;
-import com.symphony.bdk.gen.api.model.StreamArrayResponse;
 import com.symphony.bdk.gen.api.model.StreamAttributes;
 import com.symphony.bdk.gen.api.model.StreamFilter;
-import com.symphony.bdk.gen.api.model.StreamSubtype;
 import com.symphony.bdk.gen.api.model.UserId;
 import com.symphony.bdk.gen.api.model.V1IMAttributes;
 import com.symphony.bdk.gen.api.model.V1IMDetail;
@@ -39,6 +37,8 @@ import com.symphony.bdk.gen.api.model.V2StreamAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomDetail;
 import com.symphony.bdk.gen.api.model.V3RoomSearchResults;
+import com.symphony.bdk.gen.api.model.V4StreamArrayResponse;
+import com.symphony.bdk.gen.api.model.V4StreamSubtype;
 import com.symphony.bdk.http.api.ApiException;
 
 import lombok.extern.slf4j.Slf4j;
@@ -519,9 +519,9 @@ public class StreamService implements OboStreamService, OboService<OboStreamServ
    * {@inheritDoc}
    */
   @Override
-  public StreamArrayResponse listStreamsInfo(@Nullable List<String> streamIds, @Nullable Integer limit,
+  public V4StreamArrayResponse listStreamsInfo(@Nullable List<String> streamIds, @Nullable Integer limit,
       @Nullable String lastStreamId, @Nullable Boolean includeHidden, @Nullable Boolean onlyUnread,
-      @Nullable String channel, @Nullable String origin, @Nullable List<StreamSubtype> includeSubtypes) {
+      @Nullable String channel, @Nullable String origin, @Nullable List<V4StreamSubtype> includeSubtypes) {
     return executeAndRetry("listStreamsInfo", streamSearchApi.getApiClient().getBasePath(),
         () -> streamSearchApi.listStreamsInfo(authSession.getSessionToken(), streamIds, limit, lastStreamId,
             includeHidden, onlyUnread, channel, origin, includeSubtypes));

@@ -80,7 +80,7 @@ dependencies {
 }
 
 // OpenAPI code generation
-def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/a0b152881a0405b7510cfc7e3a9698e8cb8c566c"
+def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/abfed970e4e62a2ed794f572efe96e4e4d8b9e7f"
 
 def apiBaseUrlOverrides = [
         Streams: "https://raw.githubusercontent.com/Tahak-symphony/symphony-api-spec/BE-9867_user_streams"
