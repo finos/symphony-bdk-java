@@ -176,6 +176,7 @@ class SymphonyBdkAutoConfigurationTest {
       assertThat(context).hasBean("connectionService");
       assertThat(context).hasBean("signalService");
       assertThat(context).hasBean("messageService");
+      assertThat(context).hasBean("sbeUsersApi");
 
       assertThat(context).doesNotHaveBean("oboSessionService");
       assertThat(context).doesNotHaveBean("oboStreamService");
@@ -245,6 +246,11 @@ class SymphonyBdkAutoConfigurationTest {
       ApiClient streamClient = (ApiClient) context.getBean("streamApiClient");
       assertThat(streamClient.getAuthentications()).isNotEmpty();
       assertThat(streamClient.getAuthentications()).containsKey("bearerAuth");
+      
+      assertThat(context).hasBean("usersApiClient");
+      ApiClient usersClient = (ApiClient) context.getBean("usersApiClient");
+      assertThat(usersClient.getAuthentications()).isNotEmpty();
+      assertThat(usersClient.getAuthentications()).containsKey("bearerAuth");
     });
   }
 
