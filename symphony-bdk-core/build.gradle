@@ -80,11 +80,8 @@ dependencies {
 }
 
 // OpenAPI code generation
-def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/abfed970e4e62a2ed794f572efe96e4e4d8b9e7f"
+def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/902041fbba2b0a9ad1a33ee74532f17b7ff86221"
 
-def apiBaseUrlOverrides = [
-        Streams: "https://raw.githubusercontent.com/Tahak-symphony/symphony-api-spec/BE-9867_user_streams"
-]
 def generatedFolder = "${layout.buildDirectory.get()}/generated/openapi"
 def apisToGenerate = [
         Agent: 'agent/agent-api-public-deprecated.yaml',
@@ -99,7 +96,7 @@ sourceSets.main.java.srcDirs += "$generatedFolder/src/main/java"
 
 apisToGenerate.each { api, path ->
     def downloadTask = tasks.register("download$api", Download) {
-        src  "${apiBaseUrlOverrides.getOrDefault(api, apiBaseUrl)}/$path"
+        src  "$apiBaseUrl/$path"
         dest "${layout.buildDirectory.get()}/openapi/$api/${path.split("/")[1]}"
         overwrite false
         useETag  "all"
