@@ -139,6 +139,9 @@ class ServiceFactory {
 
         this.datahoseAgentClient.getAuthentications().put(BEARER_AUTH, new OAuthentication(oAuthSession::getBearerToken));
         this.datahoseAgentClient.addEnforcedAuthenticationScheme(BEARER_AUTH);
+
+        this.streamClient.getAuthentications().put(BEARER_AUTH, new OAuthentication(oAuthSession::getBearerToken));
+        this.streamClient.addEnforcedAuthenticationScheme(BEARER_AUTH);
       }
     }
   }
