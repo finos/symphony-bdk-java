@@ -371,6 +371,37 @@ class MessageServiceTest {
   }
 
   @Test
+  void testSearchMessagesSemanticWithRoomFilters() throws Exception {
+    MessagesApi spiedMessagesApi = spy(new MessagesApi(mockApiClient.getApiClient("/agent")));
+    MessageService service = new MessageService(spiedMessagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>());
+    mockApiClient.onPost(V4_SEARCH_MESSAGES_SEMANTIC,
+        JsonHelper.readFromClasspath("/message/get_message_stream_id.json"));
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query")
+        .channels(List.of(SemanticSearchQuery.ChannelsEnum.WECHAT, SemanticSearchQuery.ChannelsEnum.PHONE))
+        .audience(SemanticSearchQuery.AudienceEnum.EXTERNAL);
+
+    final List<V4Message> messages = service.searchMessagesSemantic(query, new PaginationAttribute(0, 10));
+
+    assertEquals(2, messages.size());
+    ArgumentCaptor<SemanticSearchQuery> queryCaptor = ArgumentCaptor.forClass(SemanticSearchQuery.class);
+    verify(spiedMessagesApi).v4MessageSearchSemanticPost(eq(0), eq(10), eq(TOKEN), eq(TOKEN),
+        queryCaptor.capture());
+    assertEquals("query", queryCaptor.getValue().getText());
+    assertEquals(List.of(SemanticSearchQuery.ChannelsEnum.WECHAT, SemanticSearchQuery.ChannelsEnum.PHONE),
+        queryCaptor.getValue().getChannels());
+    assertEquals(SemanticSearchQuery.AudienceEnum.EXTERNAL, queryCaptor.getValue().getAudience());
+  }
+
+  @Test
+  void testSearchMessagesSemanticQueryWithInvalidDateRangeThrows() {
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query")
+        .fromDate(1785024000000L).toDate(1784764800000L);
+
+    assertThrows(IllegalArgumentException.class, () -> messageService.searchMessagesSemantic(query, null));
+  }
+
+  @Test
   void testSearchMessagesSemanticSimpleDelegates() {
     MessageService service = spy(messageService);
     doReturn(Collections.emptyList()).when(service)
@@ -1220,6 +1251,36 @@ class MessageServiceTest {
     assertEquals(1_700_000_000_000L, passed.getFromDate());
     assertEquals(1_800_000_000_000L, passed.getToDate());
     assertEquals(SemanticSearchQuery.ModeEnum.EXACT, passed.getMode());
+  }
+
+  @Test
+  void shouldDelegateSearchMessagesSemanticWithRoomFiltersToOverrideWhenRegistered() throws Exception {
+    com.symphony.bdk.core.extension.MessageRetrieverOverride override =
+        mock(com.symphony.bdk.core.extension.MessageRetrieverOverride.class);
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query")
+        .audience(SemanticSearchQuery.AudienceEnum.INTERNAL);
+    V4Message expected = new V4Message().messageId("override-semantic-msg");
+    when(override.searchMessagesSemantic(eq(authSession), eq(query), isNull()))
+        .thenReturn(Collections.singletonList(expected));
+
+    MessageService serviceWithOverride = new MessageService(messagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>(), null,
+        override);
+
+    List<V4Message> result = serviceWithOverride.searchMessagesSemantic(query, null);
+
+    assertEquals(Collections.singletonList("override-semantic-msg"),
+        result.stream().map(V4Message::getMessageId).collect(Collectors.toList()));
+    verify(override).searchMessagesSemantic(eq(authSession), eq(query), isNull());
+  }
+
+  @Test
+  void overrideWithoutRoomFiltersSupport_rejectsSemanticSearchWithRoomFilters() {
+    com.symphony.bdk.core.extension.MessageRetrieverOverride override =
+        mock(com.symphony.bdk.core.extension.MessageRetrieverOverride.class, CALLS_REAL_METHODS);
+
+    assertThrows(UnsupportedOperationException.class, () -> override.searchMessagesSemantic(authSession,
+        new SemanticSearchQuery().text("query").audience(SemanticSearchQuery.AudienceEnum.EXTERNAL), null));
   }
 
   @Test
