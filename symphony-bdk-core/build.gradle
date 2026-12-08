@@ -80,7 +80,7 @@ dependencies {
 }
 
 // OpenAPI code generation
-def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/eafc3b6a400a4ae2214c4d77ab1e5737326484d0"
+def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/0949dd52f159a35a404a978eb0293e00d56d43e1"
 
 def generatedFolder = "${layout.buildDirectory.get()}/generated/openapi"
 def apisToGenerate = [
