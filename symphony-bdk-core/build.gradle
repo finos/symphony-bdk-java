@@ -82,6 +82,10 @@ dependencies {
 // OpenAPI code generation
 def apiBaseUrl = "https://raw.githubusercontent.com/finos/symphony-api-spec/902041fbba2b0a9ad1a33ee74532f17b7ff86221"
 
+def apiBaseUrlOverrides = [
+        Users: "https://raw.githubusercontent.com/jameshanna-symphony/symphony-api-spec/BE-10554_Add_Companies_API"
+]
+
 def generatedFolder = "${layout.buildDirectory.get()}/generated/openapi"
 def apisToGenerate = [
         Agent: 'agent/agent-api-public-deprecated.yaml',
@@ -96,7 +100,7 @@ sourceSets.main.java.srcDirs += "$generatedFolder/src/main/java"
 
 apisToGenerate.each { api, path ->
     def downloadTask = tasks.register("download$api", Download) {
-        src  "$apiBaseUrl/$path"
+        src "${apiBaseUrlOverrides.getOrDefault(api, apiBaseUrl)}/$path"
         dest "${layout.buildDirectory.get()}/openapi/$api/${path.split("/")[1]}"
         overwrite false
         useETag  "all"
