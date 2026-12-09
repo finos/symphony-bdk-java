@@ -29,6 +29,7 @@ import com.symphony.bdk.gen.api.SbeUsersApi;
 import com.symphony.bdk.gen.api.SessionApi;
 import com.symphony.bdk.gen.api.ShareApi;
 import com.symphony.bdk.gen.api.SignalsApi;
+import com.symphony.bdk.gen.api.StreamSearchApi;
 import com.symphony.bdk.gen.api.StreamsApi;
 import com.symphony.bdk.gen.api.UserApi;
 import com.symphony.bdk.gen.api.UsersApi;
@@ -78,8 +79,8 @@ public class BdkOboServiceConfig {
   @Bean
   @ConditionalOnMissingBean
   public StreamService oboStreamService(StreamsApi streamsApi, RoomMembershipApi roomMembershipApi, ShareApi shareApi,
-      MessagesApi messagesApi, BdkConfig config) {
-    return new StreamService(streamsApi, roomMembershipApi, shareApi, messagesApi, new RetryWithRecoveryBuilder<>().retryConfig(config.getRetry()));
+      MessagesApi messagesApi, StreamSearchApi streamSearchApi, BdkConfig config) {
+    return new StreamService(streamsApi, roomMembershipApi, shareApi, messagesApi, streamSearchApi, new RetryWithRecoveryBuilder<>().retryConfig(config.getRetry()));
   }
 
   @Bean

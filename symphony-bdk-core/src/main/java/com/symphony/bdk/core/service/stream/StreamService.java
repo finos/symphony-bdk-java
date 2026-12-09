@@ -15,6 +15,7 @@ import com.symphony.bdk.core.service.pagination.model.StreamPaginationAttribute;
 import com.symphony.bdk.gen.api.MessagesApi;
 import com.symphony.bdk.gen.api.RoomMembershipApi;
 import com.symphony.bdk.gen.api.ShareApi;
+import com.symphony.bdk.gen.api.StreamSearchApi;
 import com.symphony.bdk.gen.api.StreamsApi;
 import com.symphony.bdk.gen.api.model.MemberInfo;
 import com.symphony.bdk.gen.api.model.RoomDetail;
@@ -36,6 +37,8 @@ import com.symphony.bdk.gen.api.model.V2StreamAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomAttributes;
 import com.symphony.bdk.gen.api.model.V3RoomDetail;
 import com.symphony.bdk.gen.api.model.V3RoomSearchResults;
+import com.symphony.bdk.gen.api.model.V4StreamArrayResponse;
+import com.symphony.bdk.gen.api.model.V4StreamSubtype;
 import com.symphony.bdk.http.api.ApiException;
 
 import lombok.extern.slf4j.Slf4j;
@@ -67,28 +70,31 @@ public class StreamService implements OboStreamService, OboService<OboStreamServ
   private final RoomMembershipApi roomMembershipApi;
   private final ShareApi shareApi;
   private final MessagesApi messagesApi;
+  private final StreamSearchApi streamSearchApi;
   private final AuthSession authSession;
   private final RetryWithRecoveryBuilder<?> retryBuilder;
 
   public StreamService(StreamsApi streamsApi, RoomMembershipApi membershipApi, ShareApi shareApi,
-      MessagesApi messagesApi,
+      MessagesApi messagesApi, StreamSearchApi streamSearchApi,
       AuthSession authSession, RetryWithRecoveryBuilder<?> retryBuilder) {
     this.streamsApi = streamsApi;
     this.roomMembershipApi = membershipApi;
     this.shareApi = shareApi;
     this.messagesApi = messagesApi;
+    this.streamSearchApi = streamSearchApi;
     this.authSession = authSession;
     this.retryBuilder = RetryWithRecoveryBuilder.copyWithoutRecoveryStrategies(retryBuilder)
         .recoveryStrategy(ApiException::isUnauthorized, authSession::refresh);
   }
 
   public StreamService(StreamsApi streamsApi, RoomMembershipApi membershipApi, ShareApi shareApi,
-      MessagesApi messagesApi,
+      MessagesApi messagesApi, StreamSearchApi streamSearchApi,
       RetryWithRecoveryBuilder<?> retryBuilder) {
     this.streamsApi = streamsApi;
     this.roomMembershipApi = membershipApi;
     this.shareApi = shareApi;
     this.messagesApi = messagesApi;
+    this.streamSearchApi = streamSearchApi;
     this.authSession = null;
     this.retryBuilder = RetryWithRecoveryBuilder.copyWithoutRecoveryStrategies(retryBuilder);
   }
@@ -98,7 +104,7 @@ public class StreamService implements OboStreamService, OboService<OboStreamServ
    */
   @Override
   public OboStreamService obo(AuthSession oboSession) {
-    return new StreamService(streamsApi, roomMembershipApi, shareApi, messagesApi, oboSession, retryBuilder);
+    return new StreamService(streamsApi, roomMembershipApi, shareApi, messagesApi, streamSearchApi, oboSession, retryBuilder);
   }
 
   /**
@@ -507,6 +513,18 @@ public class StreamService implements OboStreamService, OboService<OboStreamServ
   public String getStreamContext(String streamId) {
     return executeAndRetry("getStreamContext", messagesApi.getApiClient().getBasePath(),
         () -> messagesApi.v1StreamContext(toUrlSafeIdIfNeeded(streamId), null, null, null, null, authSession.getSessionToken(), authSession.getKeyManagerToken()));
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public V4StreamArrayResponse listStreamsInfo(@Nullable List<String> streamIds, @Nullable Integer limit,
+      @Nullable String lastStreamId, @Nullable Boolean includeHidden, @Nullable Boolean onlyUnread,
+      @Nullable String channel, @Nullable String origin, @Nullable List<V4StreamSubtype> includeSubtypes) {
+    return executeAndRetry("listStreamsInfo", streamSearchApi.getApiClient().getBasePath(),
+        () -> streamSearchApi.listStreamsInfo(authSession.getSessionToken(), streamIds, limit, lastStreamId,
+            includeHidden, onlyUnread, channel, origin, includeSubtypes));
   }
 
   private <T> T executeAndRetry(String name, String address, SupplierWithApiException<T> supplier) {

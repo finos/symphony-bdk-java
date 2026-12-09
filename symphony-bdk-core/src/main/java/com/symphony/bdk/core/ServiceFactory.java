@@ -48,6 +48,7 @@ import com.symphony.bdk.gen.api.SbeUsersApi;
 import com.symphony.bdk.gen.api.SessionApi;
 import com.symphony.bdk.gen.api.ShareApi;
 import com.symphony.bdk.gen.api.SignalsApi;
+import com.symphony.bdk.gen.api.StreamSearchApi;
 import com.symphony.bdk.gen.api.StreamsApi;
 import com.symphony.bdk.gen.api.SystemApi;
 import com.symphony.bdk.gen.api.UserApi;
@@ -79,6 +80,7 @@ class ServiceFactory {
   private final ApiClient podClient;
   private final ApiClient usersClient;
   private final ApiClient agentClient;
+  private final ApiClient streamClient;
   private final ApiClient datafeedAgentClient;
   private final ApiClient datahoseAgentClient;
   private final AuthSession authSession;
@@ -105,6 +107,7 @@ class ServiceFactory {
     this.podClient = apiClientFactory.getPodClient();
     this.usersClient = apiClientFactory.getUsersClient();
     this.agentClient = apiClientFactory.getAgentClient();
+    this.streamClient = apiClientFactory.getStreamClient();
     this.datafeedAgentClient = apiClientFactory.getDatafeedAgentClient();
     this.datahoseAgentClient = apiClientFactory.getDatahoseAgentClient();
     this.authSession = authSession;
@@ -137,6 +140,9 @@ class ServiceFactory {
 
         this.datahoseAgentClient.getAuthentications().put(BEARER_AUTH, new OAuthentication(oAuthSession::getBearerToken));
         this.datahoseAgentClient.addEnforcedAuthenticationScheme(BEARER_AUTH);
+
+        this.streamClient.getAuthentications().put(BEARER_AUTH, new OAuthentication(oAuthSession::getBearerToken));
+        this.streamClient.addEnforcedAuthenticationScheme(BEARER_AUTH);
       }
     }
   }
@@ -176,7 +182,7 @@ class ServiceFactory {
    */
   public StreamService getStreamService() {
     return new StreamService(new StreamsApi(podClient), new RoomMembershipApi(podClient), new ShareApi(agentClient),
-        new MessagesApi(agentClient), authSession, retryBuilder);
+        new MessagesApi(agentClient), new StreamSearchApi(streamClient), authSession, retryBuilder);
   }
 
   public DisclaimerService getDisclaimerService() {
