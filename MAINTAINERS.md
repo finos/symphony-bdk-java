@@ -4,16 +4,10 @@ This file lists the maintainers of this repository.
 
 ## Current maintainers
 
-| GitHub Username | Name | Organization | Email |
+| GitHub Username | Name | Organization | Email (optional) |
 |----------------|------|--------------|-------|
-| @FabienVSymphony | Fabien Vicente | Symphony | *please add email* |
-| @KiranNiranjan | Kiran Niranjan | KiKe | *please add email* |
-| @Yannick-Malins | Yannick | @SymphonyOSF | *please add email* |
-| @benoit-sy | Benoit Charbonnier | *please add organization* | *please add email* |
-| @pierreneu | Pierre Neu | @SymphonyOSF  | *please add email* |
-| @sbenmoussati | Salah Benmoussati | *please add organization* | *please add email* |
-| @thibauult | Thibault Pensec | @SymphonyOSF  | *please add email* |
-| @vladokrsymphony | Vlado Kragujevski | *please add organization* | *please add email* |
+| @Yannick-Malins | Yannick | @SymphonyOSF |  |
+| @thibauult | Thibault Pensec | @SymphonyOSF |  |
 
 For information about maintainer responsibilities and resources, see the [FINOS Maintainers Cheatsheet](https://community.finos.org/docs/finos-maintainers-cheatsheet).
 
