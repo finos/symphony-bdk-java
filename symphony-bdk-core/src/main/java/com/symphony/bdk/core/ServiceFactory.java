@@ -27,6 +27,7 @@ import com.symphony.bdk.core.service.session.SessionService;
 import com.symphony.bdk.core.service.signal.SignalService;
 import com.symphony.bdk.core.service.stream.StreamService;
 import com.symphony.bdk.core.service.clientdata.ClientDataService;
+import com.symphony.bdk.core.service.company.CompanyService;
 import com.symphony.bdk.core.service.user.UserService;
 import com.symphony.bdk.gen.api.AppEntitlementApi;
 import com.symphony.bdk.gen.api.ApplicationApi;
@@ -148,6 +149,15 @@ class ServiceFactory {
   public UserService getUserService() {
     return new UserService(new UserApi(podClient), new UsersApi(podClient), new AuditTrailApi(agentClient),
         new SbeUsersApi(usersClient), authSession, retryBuilder);
+  }
+
+  /**
+   * Returns a fully initialized {@link CompanyService}.
+   *
+   * @return a new {@link CompanyService} instance.
+   */
+  public CompanyService getCompanyService() {
+    return new CompanyService(this.usersClient, this.authSession, this.retryBuilder);
   }
 
   /**
