@@ -13,6 +13,7 @@ import com.symphony.bdk.core.service.session.SessionService;
 import com.symphony.bdk.core.service.signal.SignalService;
 import com.symphony.bdk.core.service.stream.StreamService;
 import com.symphony.bdk.core.service.clientdata.ClientDataService;
+import com.symphony.bdk.core.service.company.CompanyService;
 import com.symphony.bdk.core.service.user.UserService;
 import com.symphony.bdk.gen.api.AttachmentsApi;
 import com.symphony.bdk.gen.api.AuditTrailApi;
@@ -86,6 +87,13 @@ public class BdkOboServiceConfig {
   @ConditionalOnMissingBean
   public UserService oboUserService(UserApi userApi, UsersApi usersApi, AuditTrailApi auditTrailApi, SbeUsersApi sbeUsersApi, BdkConfig config) {
     return new UserService(userApi, usersApi, auditTrailApi, sbeUsersApi, new RetryWithRecoveryBuilder<>().retryConfig(config.getRetry()));
+  }
+
+  @Bean
+  @ConditionalOnMissingBean
+  public CompanyService oboCompanyService(
+      @Qualifier("usersApiClient") ApiClient usersApiClient, BdkConfig config) {
+    return new CompanyService(usersApiClient, new RetryWithRecoveryBuilder<>().retryConfig(config.getRetry()));
   }
 
   @Bean

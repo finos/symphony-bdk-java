@@ -31,6 +31,7 @@ import com.symphony.bdk.core.service.session.SessionService;
 import com.symphony.bdk.core.service.signal.SignalService;
 import com.symphony.bdk.core.service.stream.StreamService;
 import com.symphony.bdk.core.service.clientdata.ClientDataService;
+import com.symphony.bdk.core.service.company.CompanyService;
 import com.symphony.bdk.core.service.user.UserService;
 import com.symphony.bdk.gen.api.model.UserV2;
 import com.symphony.bdk.http.api.ApiClient;
@@ -74,6 +75,12 @@ public class ServiceFactoryTest {
   void getUserServiceTest() {
     UserService userService = this.serviceFactory.getUserService();
     assertNotNull(userService);
+  }
+
+  @Test
+  void getCompanyServiceTest() {
+    CompanyService companyService = this.serviceFactory.getCompanyService();
+    assertNotNull(companyService);
   }
 
   @Test
