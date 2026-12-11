@@ -244,7 +244,7 @@ class SymphonyBdkAutoConfigurationTest {
   }
 
   @Test
-  void shouldFailOnAppV2WithBot() {
+  void shouldInitializeAppV2OboAuthenticatorWithBot() {
     final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
         .withPropertyValues(
             "bdk.scheme=http",
@@ -262,9 +262,7 @@ class SymphonyBdkAutoConfigurationTest {
         .withConfiguration(AutoConfigurations.of(SymphonyBdkAutoConfiguration.class));
 
     contextRunner.run(context -> {
-      assertThat(context).hasFailed();
-      assertThat(context).getFailure().hasRootCauseInstanceOf(AuthInitializationException.class);
-      assertThat(context).getFailure().rootCause().hasMessageContaining("App 2.0");
+      assertThat(context).hasNotFailed();
     });
   }
 

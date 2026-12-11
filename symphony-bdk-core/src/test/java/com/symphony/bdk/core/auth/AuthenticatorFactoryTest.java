@@ -219,15 +219,14 @@ class AuthenticatorFactoryTest {
   }
 
   @Test
-  void testGetOboAuthenticatorForAppV2WithBot() {
+  void testGetOboAuthenticatorForAppV2WithBot() throws AuthInitializationException {
     final BdkConfig config = createAppV2Config();
     config.getApp().getPrivateKey().setContent(RSA_PRIVATE_KEY.getBytes(StandardCharsets.UTF_8));
     config.getBot().setUsername("bot-username");
 
     final AuthenticatorFactory factory = new AuthenticatorFactoryImpl(config, appV2ApiClientFactory());
 
-    final AuthInitializationException ex = assertThrows(AuthInitializationException.class, factory::getOboAuthenticator);
-    assertThat(ex.getMessage()).contains("App 2.0").contains("bot");
+    assertThat(factory.getOboAuthenticator()).isInstanceOf(OboAuthenticatorCommonJwtImpl.class);
   }
 
   @Test

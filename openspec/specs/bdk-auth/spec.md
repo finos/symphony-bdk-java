@@ -64,10 +64,14 @@ field SHALL override the app service account username, which defaults to `app.ap
 - **WHEN** `app.type` is set to a value other than `"1.0"` or `"2.0"`
 - **THEN** the BDK SHALL log a warning and behave as `"1.0"`
 
+#### Scenario: App 2.0 without a bot section
+- **WHEN** the BDK config declares a configured App 2.0 and no `bot` username
+- **THEN** the BDK SHALL authenticate the app service account as the bot, so the bot services work
+
 #### Scenario: App 2.0 declared together with a bot
 - **WHEN** the BDK config declares a configured App 2.0 and a `bot:` section
-- **THEN** the BDK SHALL fail at startup with a configuration error stating that an
-  App 2.0 cannot be configured together with a bot
+- **THEN** the BDK SHALL keep the explicit `bot` credentials for the bot services
+  and use the app service account for OBO
 
 ### Requirement: OBO authentication with the app service account Common JWT for App 2.0
 When `app.type` is `"2.0"`, the BDK SHALL authenticate the app service account with the

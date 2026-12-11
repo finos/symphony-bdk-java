@@ -46,6 +46,28 @@ public class BdkConfig extends BdkServerConfig {
   }
 
   /**
+   * App 2.0 only: when the app is an App 2.0 and no bot username is configured, the app service account is also the
+   * bot, i.e. the bot is configured with the app service account username and credentials. It does nothing for any
+   * other configuration, and it never overrides an explicitly configured bot.
+   */
+  @API(status = API.Status.EXPERIMENTAL)
+  public void applyAppV2ServiceAccountAsBot() {
+    if (isBotConfigured() || app == null || !app.isAppV2() || !app.isConfigured()) {
+      return;
+    }
+    final BdkBotConfig serviceAccount = new BdkBotConfig();
+    serviceAccount.setUsername(app.getServiceAccountUsername());
+    serviceAccount.setPrivateKey(app.getPrivateKey());
+    serviceAccount.setCertificate(app.getCertificate());
+    serviceAccount.setPrivateKeyPath(app.getPrivateKeyPath());
+    serviceAccount.setPrivateKeyContent(app.getPrivateKeyContent());
+    serviceAccount.setCertificatePath(app.getCertificatePath());
+    serviceAccount.setCertificateContent(app.getCertificateContent());
+    serviceAccount.setCertificatePassword(app.getCertificatePassword());
+    this.bot = serviceAccount;
+  }
+
+  /**
    * Check if Common JWT feature is enabled. Checks {@link BdkCommonJwtConfig#enabled} ()} on field {@link #commonJwt}.
    *
    * @return true if Common JWT is enabled.

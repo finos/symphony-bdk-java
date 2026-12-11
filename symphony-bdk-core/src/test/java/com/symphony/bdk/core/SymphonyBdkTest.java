@@ -390,19 +390,34 @@ public class SymphonyBdkTest {
   }
 
   @Test
-  void appV2WithBotConfigTest() throws BdkConfigException {
+  void appV2WithBotConfigTest() throws BdkConfigException, AuthUnauthorizedException, AuthInitializationException, IOException {
     final BdkConfig config = BdkConfigLoader.loadFromClasspath("/config/config.yaml");
     config.getBot().getPrivateKey().setPath("./src/test/resources/keys/private-key.pem");
     config.getApp().getPrivateKey().setPath("./src/test/resources/keys/private-key.pem");
     config.getApp().setType("2.0");
 
-    final AuthInitializationException ex =
-        assertThrows(AuthInitializationException.class, () -> new SymphonyBdk(config, apiClientFactory, null));
-    assertThat(ex.getMessage()).contains("App 2.0").contains("bot");
+    final MockApiClient mock = new MockApiClient();
+    final ApiClientFactory factory = spy(new ApiClientFactory(config));
+    doReturn(mock.getApiClient("/pod")).when(factory).getPodClient();
+    doReturn(mock.getApiClient("/agent")).when(factory).getAgentClient();
+    doAnswer(inv -> mock.getApiClient("/login")).when(factory).getLoginClient();
+    doReturn(mock.getApiClient("/relay")).when(factory).getRelayClient();
+    doReturn(mock.getApiClient("/sessionauth")).when(factory).getSessionAuthClient();
+    doReturn(mock.getApiClient("/keyauth")).when(factory).getKeyAuthClient();
+    mock.onPost(LOGIN_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"sessionToken\" }");
+    mock.onPost(RELAY_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"keyManagerToken\" }");
+    mock.onPost(LOGIN_PUBKEY_APP_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"sessionToken\" }");
+    mock.onGet(V2_SESSION_INFO, JsonHelper.readFromClasspath("/res_response/bot_info.json"));
+
+    final SymphonyBdk bdk = new SymphonyBdk(config, factory, null);
+
+    // the bot keeps serving the bot services next to the App 2.0 OBO authentication
+    assertNotNull(bdk.messages());
+    assertNotNull(bdk.datafeed());
   }
 
   @Test
-  void appV2Test() throws BdkConfigException, AuthUnauthorizedException, AuthInitializationException {
+  void appV2Test() throws BdkConfigException, AuthUnauthorizedException, AuthInitializationException, IOException {
     final BdkConfig config = BdkConfigLoader.loadFromClasspath("/config/no_bot_config.yaml");
     config.getApp().getPrivateKey().setPath("./src/test/resources/keys/private-key.pem");
     config.getApp().setType("2.0");
@@ -412,6 +427,9 @@ public class SymphonyBdkTest {
     // app service account authentication
     this.mockApiClient.onPost(LOGIN_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"sessionToken\", "
         + "\"authorizationToken\": \"Bearer " + commonJwt() + "\" }");
+    // the app service account is also the bot: its session is authenticated at startup, with a KM token
+    this.mockApiClient.onPost(RELAY_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"keyManagerToken\" }");
+    this.mockApiClient.onGet(V2_SESSION_INFO, JsonHelper.readFromClasspath("/res_response/bot_info.json"));
     this.mockApiClient.onPost(LOGIN_PUBKEY_OBO_USERID_AUTHENTICATE.replace("{userId}", "123456"),
         "{ \"token\": \"obo-token\", \"name\": \"sessionToken\" }");
     this.mockApiClient.onPost(LOGIN_PUBKEY_OBO_USERNAME_AUTHENTICATE.replace("{username}", "username"),
@@ -428,8 +446,10 @@ public class SymphonyBdkTest {
     assertEquals("obo-token", this.symphonyBdk.obo(123456L).getSessionToken());
     assertEquals("obo-token", this.symphonyBdk.obo("username").getSessionToken());
 
-    // the app service account does not back the bot services
-    assertThrows(BotNotConfiguredException.class, symphonyBdk::messages);
+    // the app service account is also the bot, without any explicit bot configuration
+    assertEquals("tibapp", this.symphonyBdk.config().getBot().getUsername());
+    assertNotNull(this.symphonyBdk.messages());
+    assertNotNull(this.symphonyBdk.datafeed());
 
     // Circle of Trust still uses the app credentials
     AppAuthSession authSession = this.symphonyBdk.appAuthenticator().authenticateExtensionApp("APP_TOKEN");

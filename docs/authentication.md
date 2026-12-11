@@ -219,10 +219,9 @@ With this configuration:
   [OBO section](#obo-on-behalf-of-authentication).
 - The Common JWT is refreshed with `/login/idm/tokens` when it is about to expire, before each OBO authentication or OBO
   session refresh. If that fails, the app service account authenticates again.
-- The app service account does not back the bot services: as for any configuration without a `bot`, they throw a
-  `BotNotConfiguredException` (see [BDK running without Bot username](#bdk-running-without-bot-username-service-account-configured)).
-- An App 2.0 cannot be configured together with a `bot`: an `AuthInitializationException` is thrown at startup (wrapped
-  in a `BeanInitializationException` with the Spring Boot starter).
+- The app service account is also the bot: when no `bot` username is configured, the BDK configures the bot with the
+  app service account username and credentials, so the bot services (datafeed, messages, streams, ...) work without
+  any `bot` section. An explicitly configured `bot` is never overridden.
 - The Common JWT is required on the pod (SBE 20.14 or later). If the app service account session has none, OBO
   authentication fails with an `UnsupportedOperationException`. App 2.0 OBO has only been verified with RSA
   authentication; check that your pod returns a Common JWT if you use certificate authentication.

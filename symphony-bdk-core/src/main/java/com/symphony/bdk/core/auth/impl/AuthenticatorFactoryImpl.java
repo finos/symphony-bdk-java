@@ -118,10 +118,6 @@ public class AuthenticatorFactoryImpl implements AuthenticatorFactory {
   }
 
   private OboAuthenticator getAppV2OboAuthenticator() throws AuthInitializationException {
-    if (this.config.isBotConfigured()) {
-      throw new AuthInitializationException("An App 2.0 (app.type: \"2.0\") is backed by its own service account: "
-          + "it cannot be configured together with a bot, remove the bot section.");
-    }
     // the app service account session is only used for its Common JWT: refresh it with /idm/tokens rather than
     // with a new login
     final BdkCommonJwtConfig appCommonJwt = new BdkCommonJwtConfig();
