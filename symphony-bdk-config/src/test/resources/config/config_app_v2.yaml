@@ -1,0 +1,7 @@
+host: acme.symphony.com
+
+app:
+  type: "2.0"
+  appId: app-id
+  privateKey:
+    path: /path/to/app/rsa-private-key.pem

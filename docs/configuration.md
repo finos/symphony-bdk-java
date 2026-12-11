@@ -161,6 +161,19 @@ manager which manages the key token of the bot.
 the certificate for authenticating the service account on pod.
 - `app` contains information about the extension app that the bot will use like
 the appId, the private key or the certificate for authenticating the extension app.
+It also contains an optional `type` field: `"1.0"` (default) for an app authenticating with the app endpoints, or
+`"2.0"` for an App 2.0 backed by its own service account, which the app private key or certificate authenticates. An
+App 2.0 service account username defaults to the `appId` and can be overridden with the optional `username` field. An
+For an App 2.0, the app service account is also the bot: no `bot` section is needed, and an explicit one is kept. Any other `type` value is logged as a warning and treated as
+`"1.0"`. Example:
+```yaml
+app:
+  type: "2.0"
+  appId: app-id
+  privateKey:
+    path: /path/to/app/rsa-private-key.pem
+```
+See [App 2.0](./authentication.html#app-20) for more details.
 - `ssl` contains trustStore and trustStore password for SSL communication.
 - `datafeed` contains information of the datafeed service to be used by the bot.
 - `retry` contains information for retry mechanism to be used by the bot.

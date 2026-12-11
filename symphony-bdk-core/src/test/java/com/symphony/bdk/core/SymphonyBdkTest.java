@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 
@@ -36,6 +38,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 
 public class SymphonyBdkTest {
 
@@ -382,5 +387,79 @@ public class SymphonyBdkTest {
     assertThrows(BotNotConfiguredException.class, symphonyBdk::health);
     assertThrows(BotNotConfiguredException.class, symphonyBdk::activities);
     assertThrows(BotNotConfiguredException.class, symphonyBdk::sessions);
+  }
+
+  @Test
+  void appV2WithBotConfigTest() throws BdkConfigException, AuthUnauthorizedException, AuthInitializationException, IOException {
+    final BdkConfig config = BdkConfigLoader.loadFromClasspath("/config/config.yaml");
+    config.getBot().getPrivateKey().setPath("./src/test/resources/keys/private-key.pem");
+    config.getApp().getPrivateKey().setPath("./src/test/resources/keys/private-key.pem");
+    config.getApp().setType("2.0");
+
+    final MockApiClient mock = new MockApiClient();
+    final ApiClientFactory factory = spy(new ApiClientFactory(config));
+    doReturn(mock.getApiClient("/pod")).when(factory).getPodClient();
+    doReturn(mock.getApiClient("/agent")).when(factory).getAgentClient();
+    doAnswer(inv -> mock.getApiClient("/login")).when(factory).getLoginClient();
+    doReturn(mock.getApiClient("/relay")).when(factory).getRelayClient();
+    doReturn(mock.getApiClient("/sessionauth")).when(factory).getSessionAuthClient();
+    doReturn(mock.getApiClient("/keyauth")).when(factory).getKeyAuthClient();
+    mock.onPost(LOGIN_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"sessionToken\" }");
+    mock.onPost(RELAY_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"keyManagerToken\" }");
+    mock.onPost(LOGIN_PUBKEY_APP_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"sessionToken\" }");
+    mock.onGet(V2_SESSION_INFO, JsonHelper.readFromClasspath("/res_response/bot_info.json"));
+
+    final SymphonyBdk bdk = new SymphonyBdk(config, factory, null);
+
+    // the bot keeps serving the bot services next to the App 2.0 OBO authentication
+    assertNotNull(bdk.messages());
+    assertNotNull(bdk.datafeed());
+  }
+
+  @Test
+  void appV2Test() throws BdkConfigException, AuthUnauthorizedException, AuthInitializationException, IOException {
+    final BdkConfig config = BdkConfigLoader.loadFromClasspath("/config/no_bot_config.yaml");
+    config.getApp().getPrivateKey().setPath("./src/test/resources/keys/private-key.pem");
+    config.getApp().setType("2.0");
+
+    // the OBO authenticator registers a bearer authentication scheme on its own login client
+    doAnswer(inv -> this.mockApiClient.getApiClient("/login")).when(this.apiClientFactory).getLoginClient();
+    // app service account authentication
+    this.mockApiClient.onPost(LOGIN_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"sessionToken\", "
+        + "\"authorizationToken\": \"Bearer " + commonJwt() + "\" }");
+    // the app service account is also the bot: its session is authenticated at startup, with a KM token
+    this.mockApiClient.onPost(RELAY_PUBKEY_AUTHENTICATE, "{ \"token\": \"1234\", \"name\": \"keyManagerToken\" }");
+    this.mockApiClient.onGet(V2_SESSION_INFO, JsonHelper.readFromClasspath("/res_response/bot_info.json"));
+    this.mockApiClient.onPost(LOGIN_PUBKEY_OBO_USERID_AUTHENTICATE.replace("{userId}", "123456"),
+        "{ \"token\": \"obo-token\", \"name\": \"sessionToken\" }");
+    this.mockApiClient.onPost(LOGIN_PUBKEY_OBO_USERNAME_AUTHENTICATE.replace("{username}", "username"),
+        "{ \"token\": \"obo-token\", \"name\": \"sessionToken\" }");
+    this.mockApiClient.onPost(LOGIN_PUBKEY_V1_EXTENSION_APP_AUTHENTICATE, "{\n"
+        + "  \"appId\" : \"APP_ID\",\n"
+        + "  \"appToken\" : \"APP_TOKEN\",\n"
+        + "  \"symphonyToken\" : \"SYMPHONY_TOKEN\",\n"
+        + "  \"expireAt\" : 1539636528288\n"
+        + "}");
+
+    this.symphonyBdk = new SymphonyBdk(config, apiClientFactory, null);
+
+    assertEquals("obo-token", this.symphonyBdk.obo(123456L).getSessionToken());
+    assertEquals("obo-token", this.symphonyBdk.obo("username").getSessionToken());
+
+    // the app service account is also the bot, without any explicit bot configuration
+    assertEquals("tibapp", this.symphonyBdk.config().getBot().getUsername());
+    assertNotNull(this.symphonyBdk.messages());
+    assertNotNull(this.symphonyBdk.datafeed());
+
+    // Circle of Trust still uses the app credentials
+    AppAuthSession authSession = this.symphonyBdk.appAuthenticator().authenticateExtensionApp("APP_TOKEN");
+    assertEquals("SYMPHONY_TOKEN", authSession.getSymphonyToken());
+  }
+
+  private static String commonJwt() {
+    final Base64.Encoder encoder = Base64.getEncoder().withoutPadding();
+    return encoder.encodeToString("{\"alg\":\"RS256\"}".getBytes(StandardCharsets.UTF_8)) + "."
+        + encoder.encodeToString(("{\"exp\":" + Instant.now().plusSeconds(300).getEpochSecond() + "}")
+        .getBytes(StandardCharsets.UTF_8)) + ".signature";
   }
 }
