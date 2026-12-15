@@ -42,6 +42,7 @@ import com.symphony.bdk.gen.api.model.MessageSearchQuery;
 import com.symphony.bdk.gen.api.model.MessageStatus;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4ImportResponse;
 import com.symphony.bdk.gen.api.model.V4Message;
@@ -83,6 +84,7 @@ class MessageServiceTest {
   private static final String V4_STREAM_MESSAGE = "/agent/v4/stream/{sid}/message";
   private static final String V4_SEARCH_MESSAGES = "/agent/v1/message/search";
   private static final String V4_SEARCH_MESSAGES_SEMANTIC = "/agent/v4/message/search/semantic";
+  private static final String V4_SEARCH_MESSAGES_SEMANTIC_CONTEXT = "/agent/v4/message/search/semantic/context";
   private static final String V4_STREAM_MESSAGE_CREATE = "/agent/v4/stream/{sid}/message/create";
   private static final String V4_STREAM_MESSAGE_UPDATE = "/agent/v4/stream/{sid}/message/{mid}/update";
   private static final String V4_MESSAGE_IMPORT = "/agent/v4/message/import";
@@ -101,6 +103,7 @@ class MessageServiceTest {
   private static final String TOKEN = "1234";
 
   private MockApiClient mockApiClient;
+  private ApiClient agentClient;
   private MessageService messageService;
   private StreamsApi streamsApi;
   private AttachmentsApi attachmentsApi;
@@ -120,7 +123,7 @@ class MessageServiceTest {
 
     mockApiClient = new MockApiClient();
     ApiClient podClient = mockApiClient.getApiClient("/pod");
-    ApiClient agentClient = mockApiClient.getApiClient("/agent");
+    agentClient = spy(mockApiClient.getApiClient("/agent"));
 
     templateEngine = mock(TemplateEngine.class);
     streamsApi = spy(new StreamsApi(podClient));
@@ -371,6 +374,73 @@ class MessageServiceTest {
   }
 
   @Test
+  void testSearchMessagesSemanticWithRoomFilters() throws Exception {
+    MessagesApi spiedMessagesApi = spy(new MessagesApi(mockApiClient.getApiClient("/agent")));
+    MessageService service = new MessageService(spiedMessagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>());
+    mockApiClient.onPost(V4_SEARCH_MESSAGES_SEMANTIC,
+        JsonHelper.readFromClasspath("/message/get_message_stream_id.json"));
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query")
+        .channels(List.of(SemanticSearchQuery.ChannelsEnum.WECHAT, SemanticSearchQuery.ChannelsEnum.PHONE))
+        .audience(SemanticSearchQuery.AudienceEnum.EXTERNAL);
+
+    final List<V4Message> messages = service.searchMessagesSemantic(query, new PaginationAttribute(0, 10));
+
+    assertEquals(2, messages.size());
+    ArgumentCaptor<SemanticSearchQuery> queryCaptor = ArgumentCaptor.forClass(SemanticSearchQuery.class);
+    verify(spiedMessagesApi).v4MessageSearchSemanticPost(eq(0), eq(10), eq(TOKEN), eq(TOKEN),
+        queryCaptor.capture());
+    assertEquals("query", queryCaptor.getValue().getText());
+    assertEquals(List.of(SemanticSearchQuery.ChannelsEnum.WECHAT, SemanticSearchQuery.ChannelsEnum.PHONE),
+        queryCaptor.getValue().getChannels());
+    assertEquals(SemanticSearchQuery.AudienceEnum.EXTERNAL, queryCaptor.getValue().getAudience());
+  }
+
+  @Test
+  void testSearchConversationBlocks() throws Exception {
+    MessagesApi spiedMessagesApi = spy(new MessagesApi(mockApiClient.getApiClient("/agent")));
+    MessageService service = new MessageService(spiedMessagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>());
+    mockApiClient.onPost(V4_SEARCH_MESSAGES_SEMANTIC_CONTEXT,
+        JsonHelper.readFromClasspath("/message/semantic_conversation_blocks.json"));
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query").threadId(STREAM_ID)
+        .audience(SemanticSearchQuery.AudienceEnum.INTERNAL);
+
+    final V4ConversationBlocks blocks = service.searchConversationBlocks(query, new PaginationAttribute(0, 10));
+
+    assertEquals(3L, blocks.getTotal());
+    assertEquals(1, blocks.getResults().size());
+    assertEquals("streamid", blocks.getResults().get(0).getStreamId());
+    assertEquals(Arrays.asList("messageId1", "messageId2"),
+        blocks.getResults().get(0).getMessages().stream().map(V4Message::getMessageId).collect(Collectors.toList()));
+    ArgumentCaptor<SemanticSearchQuery> queryCaptor = ArgumentCaptor.forClass(SemanticSearchQuery.class);
+    verify(spiedMessagesApi).v4MessageSearchSemanticContextPost(eq(0), eq(10), eq(TOKEN), eq(TOKEN),
+        queryCaptor.capture());
+    assertEquals("query", queryCaptor.getValue().getText());
+    assertEquals(SemanticSearchQuery.AudienceEnum.INTERNAL, queryCaptor.getValue().getAudience());
+  }
+
+  @Test
+  void testSearchConversationBlocksWithInvalidDateRangeThrows() {
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query").fromDate(2L).toDate(1L);
+    assertThrows(IllegalArgumentException.class, () -> messageService.searchConversationBlocks(query, null));
+  }
+
+  @Test
+  void shouldDelegateSearchConversationBlocksToOverrideWhenRegistered() throws Exception {
+    com.symphony.bdk.core.extension.MessageRetrieverOverride override =
+        mock(com.symphony.bdk.core.extension.MessageRetrieverOverride.class);
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query");
+    final V4ConversationBlocks expected = new V4ConversationBlocks().total(0L);
+    when(override.searchConversationBlocks(eq(authSession), eq(query), isNull())).thenReturn(expected);
+    MessageService serviceWithOverride = new MessageService(messagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>(), null,
+        override);
+
+    assertEquals(expected, serviceWithOverride.searchConversationBlocks(query, null));
+  }
+
+  @Test
   void testSearchMessagesSemanticSimpleDelegates() {
     MessageService service = spy(messageService);
     doReturn(Collections.emptyList()).when(service)
@@ -616,6 +686,133 @@ class MessageServiceTest {
 
     assertEquals(MESSAGE_ID, updateMessage.getMessageId());
     assertEquals(false, updateMessage.getSilent());
+  }
+
+  private Map<String, Object> captureUpdateFormParams(Message message) throws IOException, ApiException {
+    return captureUpdateFormParams(message, null);
+  }
+
+  private Map<String, Object> captureUpdateFormParams(Message message, AuthSession oboSession)
+      throws IOException, ApiException {
+    mockApiClient.onPost(V4_STREAM_MESSAGE_UPDATE.replace("{sid}", STREAM_ID).replace("{mid}", MESSAGE_ID),
+        JsonHelper.readFromClasspath("/message/update_message.json"));
+
+    final V4Message messageToUpdate = new V4Message().stream(new V4Stream().streamId(STREAM_ID)).messageId(MESSAGE_ID);
+
+    final V4Message updateMessage;
+    if (oboSession != null) {
+      updateMessage = this.messageService.obo(oboSession).update(messageToUpdate, message);
+    } else {
+      updateMessage = this.messageService.update(messageToUpdate, message);
+    }
+
+    assertNotNull(updateMessage);
+    assertEquals(MESSAGE_ID, updateMessage.getMessageId());
+
+    final Map<String, String> expectedHeaders = new HashMap<>();
+    expectedHeaders.put("sessionToken", oboSession != null ? oboSession.getSessionToken() : TOKEN);
+    expectedHeaders.put("keyManagerToken", oboSession != null ? oboSession.getKeyManagerToken() : TOKEN);
+
+    final ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+
+    verify(agentClient)
+        .invokeAPI(
+            eq(String.format("/v4/stream/%s/message/%s/update", STREAM_ID, MESSAGE_ID)),
+            eq("POST"),
+            eq(Collections.emptyList()),
+            isNull(),
+            eq(expectedHeaders),
+            eq(Collections.emptyMap()),
+            captor.capture(),
+            eq("application/json"),
+            eq("multipart/form-data"),
+            eq(new String[0]),
+            any());
+
+    return captor.getValue();
+  }
+
+  @Test
+  void testUpdateWithAttachmentAndPreview() throws IOException, ApiException {
+    final InputStream attachmentStream = IOUtils.toInputStream("Attached file", StandardCharsets.UTF_8);
+    final InputStream previewStream = IOUtils.toInputStream("Preview file", StandardCharsets.UTF_8);
+    final Message content = Message.builder()
+        .content("This is a message update")
+        .addAttachment(attachmentStream, previewStream, "file.txt", "text/plain")
+        .build();
+
+    final Map<String, Object> form = captureUpdateFormParams(content);
+
+    final ApiClientBodyPart[] attachments = (ApiClientBodyPart[]) form.get("attachment");
+    assertNotNull(attachments);
+    assertEquals(1, attachments.length);
+    assertEquals("file.txt", attachments[0].getFilename());
+    assertEquals("text/plain", attachments[0].getContentType());
+
+    final ApiClientBodyPart[] previews = (ApiClientBodyPart[]) form.get("preview");
+    assertNotNull(previews);
+    assertEquals(1, previews.length);
+    assertEquals("preview-file.txt", previews[0].getFilename());
+    assertEquals("text/plain", previews[0].getContentType());
+  }
+
+  @Test
+  void testUpdateWithMultipleAttachments() throws IOException, ApiException {
+    final InputStream firstAttachment = IOUtils.toInputStream("First attached file", StandardCharsets.UTF_8);
+    final InputStream secondAttachment = IOUtils.toInputStream("Second attached file", StandardCharsets.UTF_8);
+    final Message content = Message.builder()
+        .content("This is a message update")
+        .addAttachment(firstAttachment, "file1.txt")
+        .addAttachment(secondAttachment, "file2.txt")
+        .build();
+
+    final Map<String, Object> form = captureUpdateFormParams(content);
+
+    final ApiClientBodyPart[] attachments = (ApiClientBodyPart[]) form.get("attachment");
+    assertNotNull(attachments);
+    assertEquals(2, attachments.length);
+    assertEquals("file1.txt", attachments[0].getFilename());
+    assertEquals("file2.txt", attachments[1].getFilename());
+
+    final ApiClientBodyPart[] previews = (ApiClientBodyPart[]) form.get("preview");
+    assertNotNull(previews);
+    assertEquals(0, previews.length);
+  }
+
+  @Test
+  void testUpdateWithTextOnlySendsNoAttachmentOrPreviewParts() throws IOException, ApiException {
+    final Message content = Message.builder().content("This is a message update with text only").build();
+
+    final Map<String, Object> form = captureUpdateFormParams(content);
+
+    final ApiClientBodyPart[] attachments = (ApiClientBodyPart[]) form.get("attachment");
+    assertNotNull(attachments);
+    assertEquals(0, attachments.length);
+
+    final ApiClientBodyPart[] previews = (ApiClientBodyPart[]) form.get("preview");
+    assertNotNull(previews);
+    assertEquals(0, previews.length);
+  }
+
+  @Test
+  void testUpdateWithAttachmentObo() throws IOException, ApiException {
+    final AuthSession oboSession = mock(AuthSession.class);
+    when(oboSession.getSessionToken()).thenReturn("oboSessionToken");
+    when(oboSession.getKeyManagerToken()).thenReturn("oboKmToken");
+
+    final InputStream attachmentStream = IOUtils.toInputStream("Attached file", StandardCharsets.UTF_8);
+    final Message content = Message.builder()
+        .content("This is an OBO message update")
+        .addAttachment(attachmentStream, "obo-file.txt", "text/plain")
+        .build();
+
+    final Map<String, Object> form = captureUpdateFormParams(content, oboSession);
+
+    final ApiClientBodyPart[] attachments = (ApiClientBodyPart[]) form.get("attachment");
+    assertNotNull(attachments);
+    assertEquals(1, attachments.length);
+    assertEquals("obo-file.txt", attachments[0].getFilename());
+    assertEquals("text/plain", attachments[0].getContentType());
   }
 
   @Test

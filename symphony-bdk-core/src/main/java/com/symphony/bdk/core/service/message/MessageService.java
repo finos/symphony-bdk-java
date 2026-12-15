@@ -32,6 +32,7 @@ import com.symphony.bdk.gen.api.model.MessageSearchQuery;
 import com.symphony.bdk.gen.api.model.MessageStatus;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4ImportResponse;
 import com.symphony.bdk.gen.api.model.V4ImportedMessage;
@@ -401,6 +402,27 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
    * {@inheritDoc}
    */
   @Override
+  public V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query,
+      @Nullable PaginationAttribute pagination) {
+    validateSemanticSearchQuery(query);
+    if (query.getThreadId() != null) {
+      query.setThreadId(toUrlSafeIdIfNeeded(query.getThreadId()));
+    }
+    if (retrieverOverride != null) {
+      return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+          () -> wrapOverrideException(() -> retrieverOverride.searchConversationBlocks(authSession, query, pagination)));
+    }
+    return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+        () -> messagesApi.v4MessageSearchSemanticContextPost(
+            pagination != null ? pagination.getSkip() : null,
+            pagination != null ? pagination.getLimit() : null,
+            authSession.getSessionToken(), authSession.getKeyManagerToken(), query));
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
   public V4Message send(V4Stream stream, String message) {
     return send(stream.getStreamId(), message);
   }
@@ -447,7 +469,7 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
    * Update an existing message. The existing message must be a valid social message, that has not been deleted.
    *
    * @param messageToUpdate the message to be updated
-   * @param content the update content (attachments are not supported yet)
+   * @param content the update content (attachments and previews are supported only starting from SBE v24.1)
    * @return a {@link V4Message} object containing the details of the sent message
    * @see <a href="https://developers.symphony.com/restapi/reference#update-message-v4">Create Update v4</a>
    */
@@ -462,7 +484,7 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
    *
    * @param streamId the ID of the stream where the message to be updated comes from
    * @param messageId the ID of the message to be updated
-   * @param content the update content (attachments are not supported yet)
+   * @param content the update content (attachments and previews are supported only starting from SBE v24.1)
    * @return a {@link V4Message} object containing the details of the sent message
    * @see <a href="https://developers.symphony.com/restapi/reference#update-message-v4">Create Update v4</a>
    */

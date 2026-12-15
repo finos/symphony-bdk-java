@@ -8,10 +8,14 @@ import com.symphony.bdk.http.api.ApiClient;
 import com.symphony.bdk.http.jersey2.ApiClientBuilderJersey2;
 
 import org.mockserver.integration.ClientAndServer;
+import org.mockserver.model.HttpRequest;
 import org.mockserver.model.HttpResponse;
 import org.mockserver.model.MediaType;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * MockServer helper, only for testing purpose.
@@ -77,5 +81,14 @@ public class BdkMockServer {
     this.mockServer
         .when(request().withMethod(method).withPath(path))
         .respond(httpResponse);
+  }
+
+  /**
+   * Retrieves the requests received by the mock server for the given method and path.
+   */
+  public List<HttpRequest> retrieveRecordedRequests(String method, String path) {
+    return Arrays.stream(this.mockServer.retrieveRecordedRequests(request().withMethod(method).withPath(path)))
+        .map(HttpRequest.class::cast)
+        .collect(Collectors.toList());
   }
 }

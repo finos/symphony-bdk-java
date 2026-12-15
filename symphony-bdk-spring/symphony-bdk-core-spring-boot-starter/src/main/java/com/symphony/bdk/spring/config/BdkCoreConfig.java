@@ -23,7 +23,7 @@ import com.symphony.bdk.template.freemarker.FreeMarkerEngine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanInitializationException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 
 import java.util.Optional;
@@ -108,13 +108,13 @@ public class BdkCoreConfig {
   }
 
   @Bean(name = "keyAuthApiClient")
-  @ConditionalOnProperty("bdk.bot.certificatePath")
+  @ConditionalOnExpression("'${bdk.bot.certificatePath:}' != '' or ('${bdk.app.type:}' == '2.0' and '${bdk.app.certificatePath:}' != '')")
   public ApiClient keyAuthApiClient(ApiClientFactory apiClientFactory) {
     return apiClientFactory.getKeyAuthClient();
   }
 
   @Bean(name = "sessionAuthApiClient")
-  @ConditionalOnProperty("bdk.bot.certificatePath")
+  @ConditionalOnExpression("'${bdk.bot.certificatePath:}' != '' or ('${bdk.app.type:}' == '2.0' and '${bdk.app.certificatePath:}' != '')")
   public ApiClient sessionAuthApiClient(ApiClientFactory apiClientFactory) {
     return apiClientFactory.getSessionAuthClient();
   }
@@ -140,7 +140,7 @@ public class BdkCoreConfig {
 
   @Bean
   @ConditionalOnMissingBean
-  @ConditionalOnProperty("bdk.bot.username")
+  @ConditionalOnExpression("'${bdk.bot.username:}' != '' or ('${bdk.app.type:}' == '2.0' and '${bdk.app.appId:}' != '')")
   public AuthSession botSession(AuthenticatorFactory authenticatorFactory) {
     try {
       return authenticatorFactory.getBotAuthenticator().authenticateBot();

@@ -5,6 +5,7 @@ import com.symphony.bdk.core.service.pagination.model.PaginationAttribute;
 import com.symphony.bdk.core.service.stream.constant.AttachmentSort;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4Message;
 import com.symphony.bdk.gen.api.model.V4MessageBlastResponse;
@@ -178,7 +179,7 @@ public interface OboMessageService {
    * Update an existing message. The existing message must be a valid social message, that has not been deleted.
    *
    * @param messageToUpdate the message to be updated
-   * @param content         the update content (attachments are not supported yet)
+   * @param content the update content (attachments and previews are supported only starting from SBE v24.1)
    * @return a {@link V4Message} object containing the details of the sent message
    * @see <a href="https://developers.symphony.com/restapi/reference#update-message-v4">Create Update v4</a>
    */
@@ -189,7 +190,7 @@ public interface OboMessageService {
    *
    * @param streamId  the ID of the stream where the message to be updated comes from
    * @param messageId the ID of the message to be updated
-   * @param content   the update content (attachments are not supported yet)
+   * @param content the update content (attachments and previews are supported only starting from SBE v24.1)
    * @return a {@link V4Message} object containing the details of the sent message
    * @see <a href="https://developers.symphony.com/restapi/reference#update-message-v4">Create Update v4</a>
    */
@@ -318,4 +319,17 @@ public interface OboMessageService {
    * @see <a href="https://developers.symphony.com/restapi/reference/semantic-search-messages">Semantic search messages</a>
    */
   List<V4Message> searchMessagesSemantic(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
+
+  /**
+   * Runs the same search as {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)} and returns the
+   * matching messages within their surrounding conversation, as conversation blocks. Each block belongs to a single
+   * stream and contains the matching message(s) with the messages before and after them.
+   *
+   * @param query      the semantic search query, see {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)}.
+   * @param pagination the skip and limit applied to the search results the blocks are built from.
+   * @return the conversation blocks, with the number of search results they were built from.
+   * @throws IllegalArgumentException if {@code fromDate} is not before {@code toDate}, or if {@code mode} is
+   *                                  {@code advanced} and a weight is missing or out of range.
+   */
+  V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
 }
