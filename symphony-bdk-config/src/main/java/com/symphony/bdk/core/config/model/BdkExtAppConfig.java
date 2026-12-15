@@ -43,6 +43,8 @@ public class BdkExtAppConfig extends BdkAuthenticationConfig {
     if (!APP_TYPE_V1.equals(type) && !APP_TYPE_V2.equals(type)) {
       log.warn("Unrecognized app type '{}', allowed values are \"{}\" and \"{}\". Falling back to \"{}\".",
           type, APP_TYPE_V1, APP_TYPE_V2, APP_TYPE_V1);
+      this.type = APP_TYPE_V1;
+      return;
     }
     this.type = type;
   }

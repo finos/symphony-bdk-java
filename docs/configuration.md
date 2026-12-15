@@ -163,7 +163,7 @@ the certificate for authenticating the service account on pod.
 the appId, the private key or the certificate for authenticating the extension app.
 It also contains an optional `type` field: `"1.0"` (default) for an app authenticating with the app endpoints, or
 `"2.0"` for an App 2.0 backed by its own service account, which the app private key or certificate authenticates. An
-App 2.0 service account username defaults to the `appId` and can be overridden with the optional `username` field. An
+App 2.0 service account username defaults to the `appId` and can be overridden with the optional `username` field.
 For an App 2.0, the app service account is also the bot: no `bot` section is needed, and an explicit one is kept. Any other `type` value is logged as a warning and treated as
 `"1.0"`. Example:
 ```yaml
