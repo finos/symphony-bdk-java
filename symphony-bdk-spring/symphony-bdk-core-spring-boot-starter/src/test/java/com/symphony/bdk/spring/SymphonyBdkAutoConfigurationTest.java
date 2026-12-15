@@ -7,6 +7,8 @@ import com.symphony.bdk.core.activity.ActivityRegistry;
 import com.symphony.bdk.core.auth.ExtensionAppAuthenticator;
 import com.symphony.bdk.core.auth.OboAuthenticator;
 import com.symphony.bdk.core.auth.exception.AuthInitializationException;
+import com.symphony.bdk.core.auth.impl.OboAuthenticatorCommonJwtImpl;
+import com.symphony.bdk.core.auth.impl.OboAuthenticatorRsaImpl;
 import com.symphony.bdk.core.client.loadbalancing.DatafeedLoadBalancedApiClient;
 import com.symphony.bdk.core.extension.ExtensionService;
 import com.symphony.bdk.core.service.datafeed.impl.DatafeedLoopV1;
@@ -25,6 +27,8 @@ import com.symphony.bdk.spring.extension.TestExtension;
 import com.symphony.bdk.spring.extension.TestExtensionService;
 import com.symphony.bdk.spring.service.DatafeedAsyncLauncherService;
 import com.symphony.bdk.spring.service.DatahoseAsyncLauncherService;
+
+import com.symphony.bdk.core.test.MockApiClient;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
@@ -185,6 +189,83 @@ class SymphonyBdkAutoConfigurationTest {
       assertThat(context).doesNotHaveBean("oboConnectionService");
       assertThat(context).doesNotHaveBean("oboSignalService");
       assertThat(context).doesNotHaveBean("oboMessageService");
+    });
+  }
+
+  @Test
+  void shouldInitializeAppV2OboAuthenticator() {
+    final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+        .withPropertyValues(
+            "bdk.scheme=http",
+            "bdk.host=localhost",
+            "bdk.context=context",
+
+            "bdk.app.type=2.0",
+            "bdk.app.appId=testapp",
+            "bdk.app.privateKey.path=classpath:/privatekey.pem"
+        )
+        .withUserConfiguration(SymphonyBdkMockedConfiguration.class)
+        .withConfiguration(AutoConfigurations.of(SymphonyBdkAutoConfiguration.class));
+
+    contextRunner.run(context -> {
+      assertThat(context).hasNotFailed();
+      assertThat(context).hasSingleBean(OboAuthenticator.class);
+      assertThat(context.getBean(OboAuthenticator.class)).isInstanceOf(OboAuthenticatorCommonJwtImpl.class);
+      // Circle of Trust still uses the app credentials
+      assertThat(context).hasSingleBean(ExtensionAppAuthenticator.class);
+
+      final MockApiClient loginMockApiClient = context.getBean("loginMockApiClient", MockApiClient.class);
+      loginMockApiClient.onPost("/login/pubkey/app/user/1234/authenticate",
+          "{ \"token\": \"obo-token\", \"name\": \"sessionToken\" }");
+      assertThat(context.getBean(OboAuthenticator.class).authenticateByUserId(1234L).getSessionToken())
+          .isEqualTo("obo-token");
+    });
+  }
+
+  @Test
+  void shouldKeepAppV1OboAuthenticator() {
+    final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+        .withPropertyValues(
+            "bdk.scheme=http",
+            "bdk.host=localhost",
+            "bdk.context=context",
+
+            "bdk.bot.username=testbot",
+            "bdk.bot.privateKey.path=classpath:/privatekey.pem",
+
+            "bdk.app.appId=testapp",
+            "bdk.app.type=1.0",
+            "bdk.app.privateKey.path=classpath:/privatekey.pem"
+        )
+        .withUserConfiguration(SymphonyBdkMockedConfiguration.class)
+        .withConfiguration(AutoConfigurations.of(SymphonyBdkAutoConfiguration.class));
+
+    contextRunner.run(context -> {
+      assertThat(context.getBean(OboAuthenticator.class)).isInstanceOf(OboAuthenticatorRsaImpl.class);
+      assertThat(context).hasSingleBean(ExtensionAppAuthenticator.class);
+    });
+  }
+
+  @Test
+  void shouldInitializeAppV2OboAuthenticatorWithBot() {
+    final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+        .withPropertyValues(
+            "bdk.scheme=http",
+            "bdk.host=localhost",
+            "bdk.context=context",
+
+            "bdk.bot.username=testbot",
+            "bdk.bot.privateKey.path=classpath:/privatekey.pem",
+
+            "bdk.app.type=2.0",
+            "bdk.app.appId=testapp",
+            "bdk.app.privateKey.path=classpath:/privatekey.pem"
+        )
+        .withUserConfiguration(SymphonyBdkMockedConfiguration.class)
+        .withConfiguration(AutoConfigurations.of(SymphonyBdkAutoConfiguration.class));
+
+    contextRunner.run(context -> {
+      assertThat(context).hasNotFailed();
     });
   }
 

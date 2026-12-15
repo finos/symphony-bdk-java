@@ -117,6 +117,8 @@ public class SymphonyBdk {
   ) throws AuthInitializationException, AuthUnauthorizedException {
 
     this.config = config;
+    // an App 2.0 service account is also the bot: no need to configure the bot explicitly
+    this.config.applyAppV2ServiceAccountAsBot();
 
     if (apiClientFactory == null) {
       apiClientFactory = new ApiClientFactory(this.config);

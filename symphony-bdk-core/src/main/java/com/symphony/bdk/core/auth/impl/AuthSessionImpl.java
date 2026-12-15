@@ -23,6 +23,7 @@ public class AuthSessionImpl implements AuthSession {
 
   public static final Duration LEEWAY = Duration.ofSeconds(5);
   private final AbstractBotAuthenticator authenticator;
+  private final boolean keyManagerTokenRequired;
 
   /**
    * Long-lived Session JWT Token (for pod APIs).
@@ -41,7 +42,17 @@ public class AuthSessionImpl implements AuthSession {
   private Long authTokenExpirationDate;
 
   public AuthSessionImpl(AbstractBotAuthenticator authenticator) {
+    this(authenticator, true);
+  }
+
+  /**
+   * @param authenticator           the service account authenticator.
+   * @param keyManagerTokenRequired false to never retrieve the KM token, e.g. for a session only used to get the
+   *                                Common JWT.
+   */
+  public AuthSessionImpl(AbstractBotAuthenticator authenticator, boolean keyManagerTokenRequired) {
     this.authenticator = authenticator;
+    this.keyManagerTokenRequired = keyManagerTokenRequired;
   }
 
   /**
@@ -101,7 +112,7 @@ public class AuthSessionImpl implements AuthSession {
     this.authorizationToken = authToken.getAuthorizationToken();
     this.sessionToken = authToken.getToken();
     refreshExpirationDate();
-    if (!JwtHelper.isSkdEnabled(this.sessionToken) || !isSkdSupported()) {
+    if (this.keyManagerTokenRequired && (!JwtHelper.isSkdEnabled(this.sessionToken) || !isSkdSupported())) {
       this.keyManagerToken = this.authenticator.retrieveKeyManagerToken();
     }
   }
