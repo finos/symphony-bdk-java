@@ -32,6 +32,7 @@ import com.symphony.bdk.gen.api.model.MessageSearchQuery;
 import com.symphony.bdk.gen.api.model.MessageStatus;
 import com.symphony.bdk.gen.api.model.MessageSuppressionResponse;
 import com.symphony.bdk.gen.api.model.SemanticSearchQuery;
+import com.symphony.bdk.gen.api.model.V4ConversationBlocks;
 import com.symphony.bdk.gen.api.model.StreamAttachmentItem;
 import com.symphony.bdk.gen.api.model.V4ImportResponse;
 import com.symphony.bdk.gen.api.model.V4ImportedMessage;
@@ -395,6 +396,27 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
 
   private static boolean isValidSemanticWeight(@Nullable Integer weight) {
     return weight != null && weight >= 0 && weight <= 100;
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query,
+      @Nullable PaginationAttribute pagination) {
+    validateSemanticSearchQuery(query);
+    if (query.getThreadId() != null) {
+      query.setThreadId(toUrlSafeIdIfNeeded(query.getThreadId()));
+    }
+    if (retrieverOverride != null) {
+      return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+          () -> wrapOverrideException(() -> retrieverOverride.searchConversationBlocks(authSession, query, pagination)));
+    }
+    return executeAndRetry("searchConversationBlocks", messagesApi.getApiClient().getBasePath(),
+        () -> messagesApi.v4MessageSearchSemanticContextPost(
+            pagination != null ? pagination.getSkip() : null,
+            pagination != null ? pagination.getLimit() : null,
+            authSession.getSessionToken(), authSession.getKeyManagerToken(), query));
   }
 
   /**
