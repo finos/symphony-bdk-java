@@ -7,6 +7,7 @@ import com.symphony.bdk.core.auth.AuthSession;
 import com.symphony.bdk.core.config.model.BdkConfig;
 
 import com.symphony.bdk.core.service.clientdata.OboClientDataService;
+import com.symphony.bdk.core.service.company.OboCompanyService;
 import com.symphony.bdk.core.service.connection.OboConnectionService;
 import com.symphony.bdk.core.service.message.OboMessageService;
 import com.symphony.bdk.core.service.presence.OboPresenceService;
@@ -74,5 +75,11 @@ public class OboServicesTest {
   void testOboClientData() {
     OboClientDataService clientDataService = oboServices.clientData();
     assertNotNull(clientDataService);
+  }
+
+  @Test
+  void testOboCompanies() {
+    OboCompanyService companyService = oboServices.companies();
+    assertNotNull(companyService);
   }
 }

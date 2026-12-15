@@ -12,6 +12,7 @@ import com.symphony.bdk.core.service.session.OboSessionService;
 import com.symphony.bdk.core.service.signal.OboSignalService;
 import com.symphony.bdk.core.service.stream.OboStreamService;
 import com.symphony.bdk.core.service.clientdata.OboClientDataService;
+import com.symphony.bdk.core.service.company.OboCompanyService;
 import com.symphony.bdk.core.service.user.OboUserService;
 
 import org.apiguardian.api.API;
@@ -26,6 +27,7 @@ public class OboServices {
 
   private final OboStreamService oboStreamService;
   private final OboUserService oboUserService;
+  private final OboCompanyService oboCompanyService;
   private final OboClientDataService oboClientDataService;
   private final OboMessageService oboMessageService;
   private final OboPresenceService oboPresenceService;
@@ -48,6 +50,7 @@ public class OboServices {
 
     oboStreamService = serviceFactory.getStreamService();
     oboUserService = serviceFactory.getUserService();
+    oboCompanyService = serviceFactory.getCompanyService();
     oboClientDataService = serviceFactory.getClientDataService();
     oboMessageService = serviceFactory.getMessageService();
     oboPresenceService = serviceFactory.getPresenceService();
@@ -72,6 +75,24 @@ public class OboServices {
    */
   public OboUserService users() {
     return oboUserService;
+  }
+
+  /**
+   * Get the {@link OboCompanyService} using the provided OBO session in constructor.
+   *
+   * @return an {@link OboCompanyService} instance with the provided OBO session.
+   */
+  public OboCompanyService companies() {
+    return oboCompanyService;
+  }
+
+  /**
+   * Get the {@link OboCompanyService} using the provided OBO session in constructor.
+   *
+   * @return an {@link OboCompanyService} instance with the provided OBO session.
+   */
+  public OboCompanyService getCompanyService() {
+    return oboCompanyService;
   }
 
   /**
