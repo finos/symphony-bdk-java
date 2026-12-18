@@ -227,10 +227,10 @@ public class Message {
       boolean hasStartTag = trimmedContent.startsWith("<messageML");
       boolean hasEndTag = trimmedContent.endsWith("</messageML>");
       if (hasStartTag != hasEndTag) {
-        throw new MessageCreationException(
-            "Malformed <messageML> tag. Missing " + (hasStartTag ? "closing" : "opening") + " tag");
-      }
-      if (!hasStartTag) {
+        // Lenient on purpose (see issue #924): content with only one of the two tags (e.g. a preamble before
+        // <messageML>) is sent as is, as it was before 3.3.6. The agent validates the final MessageML.
+        log.debug("Content has only a {} <messageML> tag, sending it unchanged", hasStartTag ? "opening" : "closing");
+      } else if (!hasStartTag) {
         log.trace("Processing content to prefix with <messageML> and suffix with </messageML>");
         if (Boolean.TRUE.equals(this.beta)) {
           this.content = "<messageML beta=\"true\">" + this.content + "</messageML>";

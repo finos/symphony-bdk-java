@@ -19,6 +19,8 @@ public class SymphonyBdkCoreProperties extends BdkConfig {
 
   @PostConstruct
   public void validate() {
+    // an App 2.0 service account is also the bot: no need to configure the bot explicitly
+    applyAppV2ServiceAccountAsBot();
     if (areBothDatafeedAndDatahoseEnabled) {
       throw new RuntimeException("Both datafeed and datahose are enabled. Please disable datafeed if you want to use datahose.");
     }

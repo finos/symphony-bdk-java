@@ -1,5 +1,6 @@
 package com.symphony.bdk.core.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,6 +16,7 @@ import com.symphony.bdk.core.auth.impl.ExtAppAuthenticatorRsaImpl;
 import com.symphony.bdk.core.auth.impl.ExtensionAppAuthenticatorCertImpl;
 import com.symphony.bdk.core.auth.impl.ExtensionAppAuthenticatorRsaImpl;
 import com.symphony.bdk.core.auth.impl.OboAuthenticatorCertImpl;
+import com.symphony.bdk.core.auth.impl.OboAuthenticatorCommonJwtImpl;
 import com.symphony.bdk.core.auth.impl.OboAuthenticatorRsaImpl;
 import com.symphony.bdk.core.client.ApiClientFactory;
 import com.symphony.bdk.core.config.model.BdkCertificateConfig;
@@ -161,6 +163,70 @@ class AuthenticatorFactoryTest {
     final OboAuthenticator oboAuth = factory.getOboAuthenticator();
     assertNotNull(oboAuth);
     assertEquals(OboAuthenticatorRsaImpl.class, oboAuth.getClass());
+  }
+
+  @Test
+  void testGetOboAuthenticatorForAppV2WithPrivateKey() throws AuthInitializationException {
+    final BdkConfig config = createAppV2Config();
+    config.getApp().getPrivateKey().setContent(RSA_PRIVATE_KEY.getBytes(StandardCharsets.UTF_8));
+
+    final AuthenticatorFactory factory = new AuthenticatorFactoryImpl(config, appV2ApiClientFactory());
+    final OboAuthenticator oboAuth = factory.getOboAuthenticator();
+
+    assertEquals(OboAuthenticatorCommonJwtImpl.class, oboAuth.getClass());
+    assertThat(oboAuth).extracting("appSession.authenticator")
+        .isInstanceOf(BotAuthenticatorRsaImpl.class)
+        .extracting("username").isEqualTo("appId");
+    // the app service account session refreshes its Common JWT with /idm/tokens
+    assertThat(oboAuth).extracting("appSession.authenticator.commonJwtConfig.enabled").isEqualTo(true);
+  }
+
+  @Test
+  void testGetOboAuthenticatorForAppV2WithUsernameOverride() throws AuthInitializationException {
+    final BdkConfig config = createAppV2Config();
+    config.getApp().getPrivateKey().setContent(RSA_PRIVATE_KEY.getBytes(StandardCharsets.UTF_8));
+    config.getApp().setUsername("app-service-account");
+
+    final AuthenticatorFactory factory = new AuthenticatorFactoryImpl(config, appV2ApiClientFactory());
+
+    assertThat(factory.getOboAuthenticator()).extracting("appSession.authenticator.username")
+        .isEqualTo("app-service-account");
+  }
+
+  @Test
+  void testGetOboAuthenticatorForAppV2WithCertificate() throws AuthInitializationException {
+    final BdkConfig config = createAppV2Config();
+    config.getApp().getCertificate().setPath("/path/to/cert/file.p12");
+    config.getApp().getCertificate().setPassword("password");
+    final ApiClientFactory apiClientFactory = appV2ApiClientFactory();
+    final ApiClient sessionAuthClient = new ApiClientBuilderJersey2().build();
+    when(apiClientFactory.getExtAppSessionAuthClient()).thenReturn(sessionAuthClient);
+
+    final AuthenticatorFactory factory = new AuthenticatorFactoryImpl(config, apiClientFactory);
+    final OboAuthenticator oboAuth = factory.getOboAuthenticator();
+
+    assertEquals(OboAuthenticatorCommonJwtImpl.class, oboAuth.getClass());
+    assertThat(oboAuth).extracting("appSession.authenticator")
+        .isInstanceOf(BotAuthenticatorCertImpl.class)
+        .extracting("sessionAuthClient").isSameAs(sessionAuthClient);
+  }
+
+  @Test
+  void testGetOboAuthenticatorForAppV2WithoutCredentials() {
+    final AuthenticatorFactory factory = new AuthenticatorFactoryImpl(createAppV2Config(), appV2ApiClientFactory());
+
+    assertThrows(AuthInitializationException.class, factory::getOboAuthenticator);
+  }
+
+  @Test
+  void testGetOboAuthenticatorForAppV2WithBot() throws AuthInitializationException {
+    final BdkConfig config = createAppV2Config();
+    config.getApp().getPrivateKey().setContent(RSA_PRIVATE_KEY.getBytes(StandardCharsets.UTF_8));
+    config.getBot().setUsername("bot-username");
+
+    final AuthenticatorFactory factory = new AuthenticatorFactoryImpl(config, appV2ApiClientFactory());
+
+    assertThat(factory.getOboAuthenticator()).isInstanceOf(OboAuthenticatorCommonJwtImpl.class);
   }
 
   @Test
@@ -424,7 +490,24 @@ class AuthenticatorFactoryTest {
     assertThrows(AuthInitializationException.class, factory::getBotAuthenticator);
   }
 
-  @SneakyThrows
+  private static BdkConfig createAppV2Config() {
+    final BdkConfig config = new BdkConfig();
+    config.getApp().setAppId("appId");
+    config.getApp().setType("2.0");
+    return config;
+  }
+
+  /**
+   * The App 2.0 OBO authenticator registers a bearer authentication scheme on its login client: do not share it.
+   */
+  private static ApiClientFactory appV2ApiClientFactory() {
+    final ApiClientFactory apiClientFactory = mock(ApiClientFactory.class);
+    when(apiClientFactory.getLoginClient()).thenAnswer(inv -> new ApiClientBuilderJersey2().build());
+    when(apiClientFactory.getRelayClient()).thenReturn(DUMMY_API_CLIENT);
+    when(apiClientFactory.getAgentClient()).thenReturn(DUMMY_API_CLIENT);
+    return apiClientFactory;
+  }
+
   private BdkConfig createRsaConfig(Supplier<String> privateKeyPathSupplier) {
     final BdkConfig config = new BdkConfig();
 
