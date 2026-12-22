@@ -423,6 +423,27 @@ public class MessageService implements OboMessageService, OboService<OboMessageS
    * {@inheritDoc}
    */
   @Override
+  public String searchConversationBlocksMarkdown(SemanticSearchQuery query, @Nullable PaginationAttribute pagination) {
+    validateSemanticSearchQuery(query);
+    if (query.getThreadId() != null) {
+      query.setThreadId(toUrlSafeIdIfNeeded(query.getThreadId()));
+    }
+    if (retrieverOverride != null) {
+      return executeAndRetry("searchConversationBlocksMarkdown", messagesApi.getApiClient().getBasePath(),
+          () -> wrapOverrideException(
+              () -> retrieverOverride.searchConversationBlocksMarkdown(authSession, query, pagination)));
+    }
+    return executeAndRetry("searchConversationBlocksMarkdown", messagesApi.getApiClient().getBasePath(),
+        () -> messagesApi.v4MessageSearchSemanticContextMarkdownPost(
+            pagination != null ? pagination.getSkip() : null,
+            pagination != null ? pagination.getLimit() : null,
+            authSession.getSessionToken(), authSession.getKeyManagerToken(), query));
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
   public V4Message send(V4Stream stream, String message) {
     return send(stream.getStreamId(), message);
   }

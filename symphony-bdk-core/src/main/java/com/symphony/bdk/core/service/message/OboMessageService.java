@@ -332,4 +332,17 @@ public interface OboMessageService {
    *                                  {@code advanced} and a weight is missing or out of range.
    */
   V4ConversationBlocks searchConversationBlocks(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
+
+  /**
+   * Runs semantic search as {@link #searchConversationBlocks(SemanticSearchQuery, PaginationAttribute)} and returns
+   * the conversation blocks as a Markdown document instead of JSON: each block with its stream details, participants
+   * and messages, the matching messages being marked as such.
+   *
+   * @param query      the semantic search query, see {@link #searchMessagesSemantic(SemanticSearchQuery, PaginationAttribute)}.
+   * @param pagination the skip and limit applied to the search results the blocks are built from.
+   * @return the conversation blocks formatted in Markdown.
+   * @throws IllegalArgumentException if {@code fromDate} is not before {@code toDate}, or if {@code mode} is
+   *                                  {@code advanced} and a weight is missing or out of range.
+   */
+  String searchConversationBlocksMarkdown(SemanticSearchQuery query, @Nullable PaginationAttribute pagination);
 }
