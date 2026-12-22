@@ -89,5 +89,14 @@ public interface MessageRetrieverOverride {
     throw new UnsupportedOperationException("Semantic search of conversation blocks is not supported by this override");
   }
 
+  /**
+   * Semantic search returning conversation blocks in Markdown. The default implementation rejects the call.
+   */
+  default String searchConversationBlocksMarkdown(AuthSession session, SemanticSearchQuery query,
+      @Nullable PaginationAttribute pagination) throws Exception {
+    throw new UnsupportedOperationException(
+        "Semantic search of conversation blocks in Markdown is not supported by this override");
+  }
+
   V4Message getMessage(AuthSession session, String messageId) throws Exception;
 }

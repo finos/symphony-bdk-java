@@ -85,6 +85,8 @@ class MessageServiceTest {
   private static final String V4_SEARCH_MESSAGES = "/agent/v1/message/search";
   private static final String V4_SEARCH_MESSAGES_SEMANTIC = "/agent/v4/message/search/semantic";
   private static final String V4_SEARCH_MESSAGES_SEMANTIC_CONTEXT = "/agent/v4/message/search/semantic/context";
+  private static final String V4_SEARCH_MESSAGES_SEMANTIC_CONTEXT_MARKDOWN =
+      "/agent/v4/message/search/semantic/context/markdown";
   private static final String V4_STREAM_MESSAGE_CREATE = "/agent/v4/stream/{sid}/message/create";
   private static final String V4_STREAM_MESSAGE_UPDATE = "/agent/v4/stream/{sid}/message/{mid}/update";
   private static final String V4_MESSAGE_IMPORT = "/agent/v4/message/import";
@@ -438,6 +440,52 @@ class MessageServiceTest {
         override);
 
     assertEquals(expected, serviceWithOverride.searchConversationBlocks(query, null));
+  }
+
+  @Test
+  void testSearchConversationBlocksMarkdown() throws Exception {
+    MessagesApi spiedMessagesApi = spy(new MessagesApi(mockApiClient.getApiClient("/agent")));
+    MessageService service = new MessageService(spiedMessagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>());
+    mockApiClient.onPost(V4_SEARCH_MESSAGES_SEMANTIC_CONTEXT_MARKDOWN, "\"# Semantic Search Results\"");
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query").threadId(STREAM_ID)
+        .audience(SemanticSearchQuery.AudienceEnum.INTERNAL);
+
+    final String markdown = service.searchConversationBlocksMarkdown(query, new PaginationAttribute(0, 10));
+
+    assertEquals("# Semantic Search Results", markdown);
+    ArgumentCaptor<SemanticSearchQuery> queryCaptor = ArgumentCaptor.forClass(SemanticSearchQuery.class);
+    verify(spiedMessagesApi).v4MessageSearchSemanticContextMarkdownPost(eq(0), eq(10), eq(TOKEN), eq(TOKEN),
+        queryCaptor.capture());
+    assertEquals("query", queryCaptor.getValue().getText());
+    assertEquals(SemanticSearchQuery.AudienceEnum.INTERNAL, queryCaptor.getValue().getAudience());
+  }
+
+  @Test
+  void testSearchConversationBlocksMarkdownFailed() {
+    mockApiClient.onPost(403, V4_SEARCH_MESSAGES_SEMANTIC_CONTEXT_MARKDOWN, "{}");
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query");
+
+    assertThrows(ApiRuntimeException.class, () -> messageService.searchConversationBlocksMarkdown(query, null));
+  }
+
+  @Test
+  void testSearchConversationBlocksMarkdownWithInvalidDateRangeThrows() {
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query").fromDate(2L).toDate(1L);
+    assertThrows(IllegalArgumentException.class, () -> messageService.searchConversationBlocksMarkdown(query, null));
+  }
+
+  @Test
+  void shouldDelegateSearchConversationBlocksMarkdownToOverrideWhenRegistered() throws Exception {
+    com.symphony.bdk.core.extension.MessageRetrieverOverride override =
+        mock(com.symphony.bdk.core.extension.MessageRetrieverOverride.class);
+    final SemanticSearchQuery query = new SemanticSearchQuery().text("query");
+    when(override.searchConversationBlocksMarkdown(eq(authSession), eq(query), isNull())).thenReturn("# Results");
+    MessageService serviceWithOverride = new MessageService(messagesApi, messageApi, messageSuppressionApi, streamsApi,
+        podApi, attachmentsApi, defaultApi, authSession, templateEngine, new RetryWithRecoveryBuilder<>(), null,
+        override);
+
+    assertEquals("# Results", serviceWithOverride.searchConversationBlocksMarkdown(query, null));
   }
 
   @Test
